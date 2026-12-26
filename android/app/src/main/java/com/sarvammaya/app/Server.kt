@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Lines of the current call. Kept in memory only. */
 object Transcripts {
-    private val finished = mutableListOf<String>()
+    private val finished = mutableListOf<Pair<String, String>>()
     private val partial = linkedMapOf<String, String>()
 
     fun clear() {
@@ -24,23 +24,26 @@ object Transcripts {
     fun add(speaker: String, text: String, final: Boolean) {
         if (final) {
             partial.remove(speaker)
-            finished.add("$speaker: $text")
+            finished.add(speaker to text)
         } else {
             partial[speaker] = text
         }
     }
 
-    fun text(): String =
-        (finished + partial.map { "${it.key}: ${it.value} …" }).joinToString("\n\n")
+    /** Speaker and words of each line, oldest first. */
+    fun lines(): List<Pair<String, String>> = finished + partial.map { it.key to "${it.value} …" }
 }
 
 /** Lines the owner can tap. Only the server's own numbered suggestions can be spoken. */
 object Suggestions {
+    /** How the other person seems, going by their words. */
+    var feeling = ""
     var id = 0
     var items = listOf<String>()
 
     fun clear() {
         items = emptyList()
+        feeling = ""
     }
 }
 
@@ -65,14 +68,26 @@ object Server {
         .url((url(context).ifEmpty { "http://not-paired.invalid" }) + path)
         .header("Authorization", "Bearer ${prefs(context).getString("token", "")}")
 
+    /** The body of a reply. Throws IllegalStateException with the server's own words if it refused. */
+    fun fetch(request: Request): ByteArray = http.newCall(request).execute().use { res ->
+        val body = res.body!!.bytes()
+        check(res.isSuccessful) {
+            runCatching { JSONObject(String(body)).getString("detail") }.getOrDefault("Server error ${res.code}")
+        }
+        body
+    }
+
     fun save(context: Context, url: String, token: String) {
         val editor = prefs(context).edit().putString("url", url.trimEnd('/'))
         if (token.isNotEmpty()) editor.putString("token", token)
         editor.apply()
         socket?.cancel()
         socket = null
+        status = "Not connected"
         connect(context)
     }
+
+    val connected get() = status != "Not connected" && status != "Connecting…" && socket != null
 
     fun send(type: String, vararg fields: Pair<String, Any>) {
         val message = JSONObject().put("type", type)
@@ -96,12 +111,45 @@ object Server {
         sendProfile(context)
     }
 
+    /** The owner's usual mix, or one of their own in words. */
+    fun saveMix(context: Context, mix: String) {
+        prefs(context).edit().putString("mix", mix).apply()
+        sendProfile(context)
+    }
+
+    /** What the owner said they would answer, for each situation, in this mix. */
+    fun examples(context: Context, mix: String): List<String> {
+        val saved = profile(context, "examples_$mix")
+        return if (saved.isEmpty()) List(SITUATIONS.size) { "" } else saved.split("\n")
+    }
+
+    fun saveExamples(context: Context, mix: String, answers: List<String>) {
+        prefs(context).edit().putString("examples_$mix", answers.joinToString("\n") { it.replace("\n", " ").trim() }).apply()
+        sendProfile(context)
+    }
+
+    private fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
+        .filter { it.second.isNotBlank() }.joinToString("\n") { "${it.first}: ${it.second}" }
+
     private fun sendProfile(context: Context) {
         socket?.send(
             JSONObject().put("type", "profile")
                 .put("relationship", profile(context, "relationship"))
                 .put("interests", profile(context, "interests"))
-                .put("style", profile(context, "style")).toString()
+                .put("style", profile(context, "style"))
+                .put("mix", profile(context, "mix"))
+                .put("examples", exampleText(context, profile(context, "mix"))).toString()
+        )
+    }
+
+    /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
+    fun sendPerson(context: Context) {
+        val friend = People.find(context, CallService.instance?.talkingTo) ?: Friend("")
+        val mix = friend.mix.ifEmpty { profile(context, "mix") }
+        socket?.send(
+            JSONObject().put("type", "person").put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
+                .put("memories", writeMemories(friend.memories.takeLast(6)))
+                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked })).toString()
         )
     }
 
@@ -125,6 +173,7 @@ object Server {
                 Transcripts.clear()
                 Suggestions.clear()
                 sendProfile(app)
+                if (Join.step != Join.Step.IDLE) sendPerson(app)
                 update("Connected")
             }
 
@@ -137,6 +186,9 @@ object Server {
                     val items = msg.getJSONArray("items")
                     Suggestions.id = msg.getInt("id")
                     Suggestions.items = List(items.length()) { items.getString(it) }
+                    Calls.changed()
+                } else if (msg.getString("type") == "feeling") {
+                    Suggestions.feeling = msg.getString("value")
                     Calls.changed()
                 } else if (msg.getString("type") == "maya") {
                     Join.onServer(msg.getString("state"))

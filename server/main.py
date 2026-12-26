@@ -12,6 +12,7 @@ from twilio.twiml.voice_response import Gather, VoiceResponse
 import assistant
 import config
 import merged
+import notes
 import sarvam_stt
 import voice_clone
 
@@ -19,6 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s
 log = logging.getLogger("maya")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(voice_clone.router)
+app.include_router(notes.router)
 
 PROMPTS = {
     "outbound": "This is Sarvam Maya. This call is transcribed by A I, and some lines may be spoken "
@@ -28,6 +30,7 @@ PROMPTS = {
 }
 
 app_clients: set[WebSocket] = set()
+pending_call: str | None = None  # the call to the owner asked for last
 history: list[dict] = []  # current call's finished lines, memory only
 stream_tokens: dict[str, str] = {}  # one-time token -> call mode
 live: assistant.Assistant | None = None  # the call AI can speak into
@@ -104,6 +107,7 @@ async def voice(mode: str, request: Request):
         raise HTTPException(404)
     await twilio_form(request)
     history.clear()
+    assistant.person.clear()  # a practice call is with nobody the owner saved
     await publish({"type": "status", "text": "Waiting for consent"})
     res = VoiceResponse()
     action = f"{config.public_url()}/consent/{mode}"
@@ -194,6 +198,7 @@ async def media(ws: WebSocket):
     finally:
         if merge:
             maya = None
+            assistant.person.clear()
             await merge.close()
         if helper:
             live = None
@@ -206,8 +211,20 @@ async def media(ws: WebSocket):
             await publish({"type": "status", "text": "Transcription ended"})
 
 
+async def cancel_pending():
+    global pending_call
+    sid, pending_call = pending_call, None
+    if not sid:
+        return
+    try:
+        await asyncio.to_thread(merged.cancel_call, sid)
+    except Exception as exc:
+        log.error("cancel failed: %s", type(exc).__name__)
+
+
 @app.websocket("/app")
 async def app_socket(ws: WebSocket):
+    global pending_call
     offered = ws.headers.get("authorization", "")
     if not secrets.compare_digest(offered.encode(), f"Bearer {config.pairing_token()}".encode()):
         await ws.close(1008)
@@ -224,10 +241,16 @@ async def app_socket(ws: WebSocket):
             msg = await ws.receive_json()
             if msg.get("type") == "profile":
                 assistant.save_profile(str(msg.get("relationship", "")), str(msg.get("interests", "")),
-                                       str(msg.get("style", "")))
+                                       str(msg.get("style", "")), str(msg.get("mix", "")),
+                                       str(msg.get("examples", "")))
+            elif msg.get("type") == "person":
+                assistant.set_person(msg)
+            elif msg.get("type") == "cancel" and not maya:
+                await cancel_pending()
             elif msg.get("type") == "join" and not maya:
+                await cancel_pending()  # never two calls ringing the owner
                 try:
-                    await asyncio.to_thread(merged.place_call)
+                    pending_call = await asyncio.to_thread(merged.place_call)
                 except Exception as exc:
                     log.error("join failed: %s: %s", type(exc).__name__, str(exc)[:200])
                     await publish({"type": "maya", "state": "failed"})

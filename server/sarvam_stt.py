@@ -21,7 +21,7 @@ async def transcribe(speaker: str, audio: asyncio.Queue, publish) -> None:
             mode="codemix",  # keeps English words in English letters
             encoding="mulaw",
             sample_rate="8000",
-            silence_duration_ms="600",
+            silence_duration_ms="500",
         ) as ws:
             speech_ended_at = None
 

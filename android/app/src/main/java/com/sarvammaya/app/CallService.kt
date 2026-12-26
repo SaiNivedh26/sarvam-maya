@@ -15,7 +15,9 @@ class CallService : InCallService() {
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            if (state == Call.STATE_ACTIVE) noteTalk(call)
             if (Calls.state() != Call.STATE_RINGING) notifyOngoing()
+            Join.consider()
             Calls.changed()
         }
 
@@ -26,6 +28,28 @@ class CallService : InCallService() {
         override fun onDetailsChanged(call: Call, details: Call.Details) {
             Calls.changed()
         }
+    }
+
+    /** The person the owner last spoke to in this session. Set once answered, so notes never show while ringing. */
+    var talkingTo: String? = null
+        private set
+    private var answeredAt = 0L
+
+    private fun noteTalk(call: Call) {
+        val number = call.details?.handle?.schemeSpecificPart
+        if (Calls.isMaya(call) || Calls.isConference(call) || personKey(number) == null || number == talkingTo) return
+        talkingTo = number
+        answeredAt = System.currentTimeMillis()
+    }
+
+    /** Asks for a note, unless the owner said never to for this number. */
+    private fun afterTalk() {
+        val number = talkingTo ?: return
+        talkingTo = null
+        val now = System.currentTimeMillis()
+        val muted = People.find(this, number)?.muted == true
+        if (!muted) People.finishCall(this, number, now)
+        if (!muted) startActivity(NoteActivity.afterCall(this, number, ((now - answeredAt) / 60_000).toInt(), now))
     }
 
     override fun onCreate() {
@@ -50,10 +74,13 @@ class CallService : InCallService() {
         if (calls.size == 1) {
             Transcripts.clear()
             Suggestions.clear()
+            People.ticked.clear()
+            talkingTo = null
             if (Calls.stateOf(call) == Call.STATE_RINGING) notifyIncoming() else notifyOngoing()
             startActivity(screen().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        Join.onCallAdded(call)
+        if (Calls.stateOf(call) == Call.STATE_ACTIVE) noteTalk(call)
+        Join.consider()
         Calls.changed()
     }
 
@@ -61,6 +88,7 @@ class CallService : InCallService() {
         call.unregisterCallback(callback)
         if (calls.isEmpty()) getSystemService(NotificationManager::class.java).cancel(ID)
         Join.onCallRemoved()
+        if (calls.isEmpty()) afterTalk()
         Calls.changed()
     }
 
@@ -97,7 +125,7 @@ class CallService : InCallService() {
         this, code, screen().setAction(name), PendingIntent.FLAG_IMMUTABLE
     )
 
-    private fun caller() = Person.Builder().setName(Calls.number()).setImportant(true).build()
+    private fun caller() = Person.Builder().setName(People.nameOf(this, Calls.number())).setImportant(true).build()
 
     private fun notifyIncoming() = show(
         builder().setStyle(
