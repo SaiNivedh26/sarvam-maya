@@ -190,14 +190,20 @@ class MainActivity : Activity() {
         val answer = round("Answer", 18f) { Calls.answer() }.apply {
             paint(R.drawable.ic_call, GREEN, WHITE, WHITE, 92)
         }
+        val scene = FrameLayout(this).apply {
+            addView(Scene(this@MainActivity, R.drawable.scene_ringing, NIGHT_SKY), FrameLayout.LayoutParams(FILL, FILL))
+            addView(column().apply {
+                setPadding(dp(22), dp(22), dp(22), 0)
+                addView(topRow(Space(this@MainActivity)))
+                addView(label("Incoming", 22f, WHITE), box(top = 24))
+                addView(ringingNumber, box(height = dp(124), top = 4))
+            })
+        }
         return column().apply {
-            setPadding(0, dp(22), 0, dp(36))
-            val side = { v: LinearLayout.LayoutParams -> v.apply { marginStart = dp(22); marginEnd = dp(22) } }
-            addView(topRow(Space(this@MainActivity)), side(box()))
-            addView(label("Incoming", 22f, WHITE), side(box(top = 40)))
-            addView(ringingNumber, side(box(height = dp(136), top = 4)))
-            addView(Wave(this@MainActivity, WHITE, 9, 5, 1.15), box(height = 0, weight = 1f, top = 24).apply { bottomMargin = dp(24) })
+            setBackgroundColor(BLUE)
+            addView(scene, box(height = 0, weight = 1f))
             addView(row().apply {
+                setPadding(dp(16), dp(20), dp(16), dp(28))
                 addView(reject, box(0, weight = 1f))
                 addView(answer, box(0, weight = 1f))
             })
@@ -289,9 +295,9 @@ class MainActivity : Activity() {
         val isRinging = state == Call.STATE_RINGING
         // the light screen means Maya is talking for the owner
         val light = inCall && !isRinging && Join.step == Join.Step.ON && Join.auto
-        val ground = if (!inCall) EVENING_SKY else if (light) PALE else INK
+        val ground = if (!inCall) EVENING_SKY else if (isRinging) NIGHT_SKY else if (light) PALE else INK
         root.setBackgroundColor(ground)
-        bars(ground, light || !inCall, if (inCall) ground else WHITE)
+        bars(ground, light || !inCall, if (!inCall) WHITE else if (isRinging) BLUE else ground)
 
         home.show(!inCall)
         ringing.show(isRinging)
