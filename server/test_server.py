@@ -158,6 +158,12 @@ def test_auto_mode_speaks_one_reply_and_stop_ai_ends_it(monkeypatch):
 OLD = {"id": "a1", "kind": "ask", "line": "How is your knee?", "about": "Her knee hurts", "created": "2026-12-20"}
 
 
+def note_reply(cards, summary="She is well.", feeling="happy"):
+    import json
+
+    return json.dumps({"memory": {"summary": summary, "feeling": feeling}, "cards": cards})
+
+
 def post_note(monkeypatch=None, reply="[]", auth=True, **fields):
     from types import SimpleNamespace as NS
 
@@ -184,15 +190,18 @@ def test_notes_need_token_and_one_input():
 def test_notes_carry_open_cards_and_date_new_ones(monkeypatch):
     import json
 
-    reply = json.dumps([{"keep": "a1", "line": "reworded"},
+    reply = note_reply([{"keep": "a1", "line": "reworded"},
                         {"kind": "tell", "line": "I got the job!", "about": "New job"}])
-    cards = post_note(monkeypatch, reply, text="secret words", cards=json.dumps([OLD])).json()["cards"]
+    made = post_note(monkeypatch, reply, text="secret words", cards=json.dumps([OLD])).json()
+    cards = made["cards"]
+    assert made["memory"] == {"date": "2026-12-26", "summary": "She is well.", "feeling": "happy"}
     assert cards[0] == OLD
     assert cards[1]["created"] == "2026-12-26" and cards[1]["id"] not in ("", "a1")
 
 
-@pytest.mark.parametrize("reply", ["", "sorry", "[1]", '[{"kind":"joke","line":"x","about":"y"}]',
-                                   '[{"kind":"ask","line":" ","about":"y"}]', '[{"kind":"ask"'])
+@pytest.mark.parametrize("reply", ["", "sorry", "[1]", "{}", '{"cards": []}', '{"memory": {"summary": "x"}, "cards": [1]}',
+                                   note_reply([{"kind": "joke", "line": "x", "about": "y"}]),
+                                   note_reply([{"kind": "ask", "line": " ", "about": "y"}]), note_reply([])[:-1]])
 def test_notes_reject_malformed_replies(monkeypatch, caplog, reply):
     res = post_note(monkeypatch, reply, text="secret words")
     assert res.status_code == 502
@@ -200,15 +209,15 @@ def test_notes_reject_malformed_replies(monkeypatch, caplog, reply):
 
 
 def test_notes_limit_and_unknown_card():
-    import json
-
     import notes
 
     many = [{"kind": "ask", "line": f"q{n}", "about": ""} for n in range(9)]
-    cards = notes.read_cards(json.dumps(many), [OLD], "2026-12-26")
+    memory, cards = notes.read_reply(note_reply(many, "", "furious"), [OLD], "2026-12-26")
+    assert memory is None  # nothing worth remembering
+    assert notes.read_reply(note_reply([], "Hi", "furious"), [], "2026-12-26")[0]["feeling"] == ""
     assert len(cards) == 5 and len({c["id"] for c in cards}) == 5
     with pytest.raises(ValueError):
-        notes.read_cards('[{"keep": "made-up"}]', [OLD], "2026-12-26")
+        notes.read_reply(note_reply([{"keep": "made-up"}]), [OLD], "2026-12-26")
 
 
 # ----- memory of a person -----
