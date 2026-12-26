@@ -1,6 +1,6 @@
 # Call memory: remember people, keep calls going
 
-Status: waiting for approval. Nothing here is built yet.
+Status: approved. Part 1 is being built first.
 
 Items marked **(my call)** were decided by Claude, not by the owner. Change any of them.
 
