@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Lines of the current call. Kept in memory only. */
 object Transcripts {
-    private val finished = mutableListOf<String>()
+    private val finished = mutableListOf<Pair<String, String>>()
     private val partial = linkedMapOf<String, String>()
 
     fun clear() {
@@ -24,14 +24,14 @@ object Transcripts {
     fun add(speaker: String, text: String, final: Boolean) {
         if (final) {
             partial.remove(speaker)
-            finished.add("$speaker: $text")
+            finished.add(speaker to text)
         } else {
             partial[speaker] = text
         }
     }
 
-    fun text(): String =
-        (finished + partial.map { "${it.key}: ${it.value} …" }).joinToString("\n\n")
+    /** Speaker and words of each line, oldest first. */
+    fun lines(): List<Pair<String, String>> = finished + partial.map { it.key to "${it.value} …" }
 }
 
 /** Lines the owner can tap. Only the server's own numbered suggestions can be spoken. */
