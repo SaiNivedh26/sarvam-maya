@@ -18,7 +18,9 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -66,11 +68,11 @@ class VoiceActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val passage = label("", 22f, WHITE).apply {
-            background = rounded(BLUE, dp(26).toFloat())
-            setPadding(dp(22), dp(22), dp(22), dp(22))
+        val passage = label("", 22f, INK).apply {
+            setBackgroundColor(WHITE)
+            setPadding(dp(20), dp(20), dp(20), dp(20))
         }
-        status = label("", 16f, WHITE).apply {
+        status = label("", 17f, WHITE, 600).apply {
             gravity = Gravity.CENTER
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
@@ -113,52 +115,57 @@ class VoiceActivity : Activity() {
             setPadding(dp(8), dp(8), 0, dp(8))
             setOnCheckedChangeListener { _, _ -> render() }
         }
-        preview = round("Play my\ncloned voice") { playPreview() }.apply { paint(R.drawable.ic_play, DIM, WHITE, WHITE) }
+        preview = round("Play my\ncloned voice") { playPreview() }.apply { paint(R.drawable.ic_play, DEEP, WHITE, WHITE) }
         record = round("Record\n$SECONDS seconds") { startRecording() }.apply { paint(R.drawable.ic_mic, RED, WHITE, WHITE, 88) }
         delete = round("Delete\nmy voice") {
             call("Deleting…", request("/clone").delete().build()) { show(it) }
-        }.apply { paint(R.drawable.ic_delete, DIM, WHITE, WHITE) }
+        }.apply { paint(R.drawable.ic_delete, DEEP, WHITE, WHITE) }
 
         val back = ImageButton(this).apply {
-            setImageDrawable(icon(R.drawable.ic_back, INK))
+            setImageDrawable(icon(R.drawable.ic_back, DUSK))
             contentDescription = "Back"
             background = RippleDrawable(ColorStateList.valueOf(LINE and 0x55FFFFFF), null, null)
             setOnClickListener { finish() }
         }
-        val header = row().apply {
-            setPadding(dp(8), dp(10), dp(20), 0)
-            addView(back, box(dp(48), dp(48)))
-            addView(label("My voice", 27f, INK, 700, wide = true))
+        val header = FrameLayout(this).apply {
+            addView(Scene(this@VoiceActivity, R.drawable.scene_voice, DAY_SKY), FrameLayout.LayoutParams(FILL, WRAP))
+            addView(row().apply {
+                setPadding(dp(8), dp(10), dp(20), 0)
+                addView(back, box(dp(48), dp(48)))
+                addView(label("My voice", 28f, DUSK, 700, wide = true))
+            }, FrameLayout.LayoutParams(FILL, WRAP))
         }
+        val side = { p: LinearLayout.LayoutParams -> p.apply { marginStart = dp(20); marginEnd = dp(20) } }
         val content = column().apply {
-            setPadding(dp(20), dp(8), dp(20), dp(20))
+            setPadding(0, 0, 0, dp(20))
+            addView(header)
             addView(label("Pick a language. In a quiet room, say the text below the way you really talk on the phone: " +
-                "lively, not like reading. Your own words are fine too. The copy sounds the way you sound here.", 16f, GREY, 400))
+                "lively, not like reading. Your own words are fine too. The copy sounds the way you sound here.", 16f, INK, 400),
+                side(box(top = 18)))
             addView(row().apply {
                 addView(label("Language", 16f, INK, 600).apply { labelFor = language.id })
                 addView(language, box(0, dp(50), 1f).apply { marginStart = dp(14) })
-            }, box(top = 16))
+            }, side(box(top = 16)))
             addView(passage, box(top = 16))
-            addView(consent, box(top = 12))
+            addView(consent, side(box(top = 12)))
         }
-        val recorder = column().apply {
-            val r = dp(30).toFloat()
-            background = rounded(INK, r, r, 0f, 0f)
-            setPadding(dp(12), dp(18), dp(12), dp(18))
-            addView(status)
+        val table = column().apply {
+            setBackgroundColor(BLUE)
+            addView(View(this@VoiceActivity).apply { setBackgroundColor(EDGE) }, box(height = dp(7)))
+            addView(status, box(top = 14))
             addView(row().apply {
+                setPadding(dp(12), 0, dp(12), dp(18))
                 gravity = Gravity.BOTTOM
                 listOf(preview, record, delete).forEach { addView(it, box(0, weight = 1f)) }
-            }, box(top = 16))
+            }, box(top = 14))
         }
         setContentView(column().apply {
             fitsSystemWindows = true
-            setBackgroundColor(WHITE)
-            addView(header)
+            setBackgroundColor(CREAM)
             addView(ScrollView(this@VoiceActivity).apply { addView(content) }, box(height = 0, weight = 1f))
-            addView(recorder)
+            addView(table)
         })
-        bars(WHITE, true, INK, false)
+        bars(DAY_SKY, true, BLUE, false)
         render()
         call("Checking…", request("/clone").build()) { show(it) }
     }

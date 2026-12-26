@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -19,11 +18,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.sin
 
 /** Colours, type and controls shared by both screens. */
 const val INK = 0xFF13141C.toInt()
@@ -36,7 +30,6 @@ const val EVENING_SKY = 0xFFFF9466.toInt()
 const val DAY_SKY = 0xFF9CCBFF.toInt()
 const val NIGHT_SKY = 0xFF35206B.toInt()
 const val GREY = 0xFF5B5E6E.toInt()
-const val DIM = 0xFF30323F.toInt() // round controls on the dark screen
 const val LAND = 0xFF34123F.toInt() // the ground at night
 const val BUBBLE = 0xFF5A2A66.toInt()
 const val LINE = 0xFF858899.toInt()
@@ -212,28 +205,5 @@ class Scene(context: Context, drawing: Int, private val sky: Int) : View(context
         canvas.drawColor(sky)
         art.setBounds(0, height - tall(width), width, height)
         art.draw(canvas)
-    }
-}
-
-/** Rounded voice bars. The shape is fixed: decoration, not a live sound level. */
-class Wave(context: Context, color: Int, barDp: Int, gapDp: Int, private val seed: Double) : View(context) {
-    private val bar = context.dp(barDp).toFloat()
-    private val step = bar + context.dp(gapDp)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val count = (width / step).toInt() + 1
-        val left = (width - count * step + step - bar) / 2
-        for (i in 0 until count) {
-            val swing = abs(sin(i * .55 * seed + .4) * cos(i * .23 + seed)) * .75 + abs(sin(i * 1.7 + seed)) * .25
-            val fade = .35 + .65 * sin(PI * i / max(count - 1, 1))
-            val tall = max(bar, (height * swing * fade).toFloat())
-            val x = left + i * step
-            canvas.drawRoundRect(x, (height - tall) / 2, x + bar, (height + tall) / 2, bar / 2, bar / 2, paint)
-        }
     }
 }
