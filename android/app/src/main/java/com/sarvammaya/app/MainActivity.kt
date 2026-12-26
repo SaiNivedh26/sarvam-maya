@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var header: FrameLayout
     private lateinit var fullScene: View
     private lateinit var dayScene: View
+    private lateinit var nightScene: View
     private lateinit var chat: LinearLayout
     private lateinit var tableEdge: View
     private lateinit var tableNote: TextView
@@ -258,9 +259,11 @@ class MainActivity : Activity() {
 
         fullScene = Scene(this, R.drawable.scene_on_call, NIGHT_SKY)
         dayScene = Scene(this, R.drawable.scene_maya, DAY_SKY)
+        nightScene = Scene(this, R.drawable.scene_talk, NIGHT_SKY)
         header = FrameLayout(this).apply {
             addView(fullScene, FrameLayout.LayoutParams(FILL, FILL))
             addView(dayScene, FrameLayout.LayoutParams(FILL, WRAP))
+            addView(nightScene, FrameLayout.LayoutParams(FILL, WRAP))
             addView(column().apply {
                 setPadding(dp(22), dp(20), dp(22), 0)
                 addView(topRow(callState))
@@ -352,7 +355,8 @@ class MainActivity : Activity() {
         showScene(full)
         fullScene.show(full)
         dayScene.show(light)
-        chat.setBackgroundColor(if (light) CREAM else NIGHT_SKY)
+        nightScene.show(!full && !light)
+        chat.setBackgroundColor(if (light) CREAM else LAND)
         autoRow.show(light)
         autoNote.text = Join.note
         letMaya.show(on && !light)
@@ -384,7 +388,7 @@ class MainActivity : Activity() {
             shownChoices = Suggestions.items
             choices.removeAllViews()
             shownChoices.forEachIndexed { index, line ->
-                choices.addView(pill(line, WHITE, INK, radius = 18) { Server.speak(index) }.apply {
+                choices.addView(pill(line, CREAM, INK) { Server.speak(index) }.apply {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 }, box(top = 8))
             }
