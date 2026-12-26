@@ -4,15 +4,21 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.LinearLayout
+import android.widget.ImageButton
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -60,22 +66,38 @@ class VoiceActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+        val passage = label("", 22f, WHITE).apply {
+            background = rounded(BLUE, dp(26).toFloat())
+            setPadding(dp(22), dp(22), dp(22), dp(22))
         }
-        val passage = TextView(this).apply {
-            textSize = 20f
-            setPadding(0, 24, 0, 24)
+        status = label("", 16f, WHITE).apply {
+            gravity = Gravity.CENTER
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        status = TextView(this).apply { textSize = 16f }
         language = Spinner(this).apply {
-            adapter = ArrayAdapter(
+            id = View.generateViewId()
+            adapter = object : ArrayAdapter<String>(
                 this@VoiceActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("English", "Hindi", "Tamil", "Malayalam"),
-            )
+            ) {
+                override fun getView(position: Int, old: View?, parent: ViewGroup) = super.getView(position, old, parent).styled()
+                override fun getDropDownView(position: Int, old: View?, parent: ViewGroup) =
+                    super.getDropDownView(position, old, parent).styled()
+
+                private fun View.styled() = apply {
+                    (this as TextView).anek(400)
+                    textSize = 17f
+                    setTextColor(INK)
+                }
+            }
+            // our own outline replaces the default background, so draw its arrow too
+            background = LayerDrawable(arrayOf(fieldBox(), icon(R.drawable.ic_down, INK))).apply {
+                setLayerSize(1, dp(20), dp(20))
+                setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayerInsetEnd(1, dp(14))
+            }
             onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, i: Int, id: Long) {
+                override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, i: Int, id: Long) {
                     passage.text = passages[i]
                 }
 
@@ -84,18 +106,59 @@ class VoiceActivity : Activity() {
         }
         consent = CheckBox(this).apply {
             text = "This is my own voice. I agree to send this recording to Sarvam to create a copy of it."
+            textSize = 15f
+            setTextColor(INK)
+            anek(400)
+            buttonTintList = ColorStateList.valueOf(BLUE)
+            setPadding(dp(8), dp(8), 0, dp(8))
             setOnCheckedChangeListener { _, _ -> render() }
         }
-        record = button("Record $SECONDS seconds") { startRecording() }
-        preview = button("Play my cloned voice") { playPreview() }
-        delete = button("Delete my voice") {
+        preview = round("Play my\ncloned voice") { playPreview() }.apply { paint(R.drawable.ic_play, DIM, WHITE, WHITE) }
+        record = round("Record\n$SECONDS seconds") { startRecording() }.apply { paint(R.drawable.ic_mic, RED, WHITE, WHITE, 88) }
+        delete = round("Delete\nmy voice") {
             call("Deleting…", request("/clone").delete().build()) { show(it) }
+        }.apply { paint(R.drawable.ic_delete, DIM, WHITE, WHITE) }
+
+        val back = ImageButton(this).apply {
+            setImageDrawable(icon(R.drawable.ic_back, INK))
+            contentDescription = "Back"
+            background = RippleDrawable(ColorStateList.valueOf(LINE and 0x55FFFFFF), null, null)
+            setOnClickListener { finish() }
         }
-        val intro = TextView(this).apply { text = "Pick a language. In a quiet room, say the text below the way you really talk on the phone: " +
-            "lively, not like reading. Your own words are fine too. The copy sounds the way you sound here." }
-        listOf(intro, language, passage, consent, record, preview, delete, status).forEach(root::addView)
-        root.fitsSystemWindows = true
-        setContentView(ScrollView(this).apply { addView(root) })
+        val header = row().apply {
+            setPadding(dp(8), dp(10), dp(20), 0)
+            addView(back, box(dp(48), dp(48)))
+            addView(label("My voice", 27f, INK, 700, wide = true))
+        }
+        val content = column().apply {
+            setPadding(dp(20), dp(8), dp(20), dp(20))
+            addView(label("Pick a language. In a quiet room, say the text below the way you really talk on the phone: " +
+                "lively, not like reading. Your own words are fine too. The copy sounds the way you sound here.", 16f, GREY, 400))
+            addView(row().apply {
+                addView(label("Language", 16f, INK, 600).apply { labelFor = language.id })
+                addView(language, box(0, dp(50), 1f).apply { marginStart = dp(14) })
+            }, box(top = 16))
+            addView(passage, box(top = 16))
+            addView(consent, box(top = 12))
+        }
+        val recorder = column().apply {
+            val r = dp(30).toFloat()
+            background = rounded(INK, r, r, 0f, 0f)
+            setPadding(dp(12), dp(18), dp(12), dp(18))
+            addView(status)
+            addView(row().apply {
+                gravity = Gravity.BOTTOM
+                listOf(preview, record, delete).forEach { addView(it, box(0, weight = 1f)) }
+            }, box(top = 16))
+        }
+        setContentView(column().apply {
+            fitsSystemWindows = true
+            setBackgroundColor(WHITE)
+            addView(header)
+            addView(ScrollView(this@VoiceActivity).apply { addView(content) }, box(height = 0, weight = 1f))
+            addView(recorder)
+        })
+        bars(WHITE, true, INK, false)
         render()
         call("Checking…", request("/clone").build()) { show(it) }
     }
@@ -106,15 +169,10 @@ class VoiceActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { onClick() }
-    }
-
     private fun render() {
-        record.isEnabled = !busy && consent.isChecked
-        preview.isEnabled = !busy && hasVoice
-        delete.isEnabled = !busy && hasVoice
+        record.enable(!busy && consent.isChecked)
+        preview.enable(!busy && hasVoice)
+        delete.enable(!busy && hasVoice)
     }
 
     private fun show(body: ByteArray) {
