@@ -4,13 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.style.ImageSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -67,7 +70,7 @@ fun TextView.anek(weight: Int, wide: Boolean = false) {
     fontVariationSettings = "'wght' $weight, 'wdth' ${if (wide) 125 else 100}"
 }
 
-fun Context.label(content: String, size: Float, color: Int, weight: Int = 500, wide: Boolean = false) =
+fun Context.label(content: CharSequence, size: Float, color: Int, weight: Int = 500, wide: Boolean = false) =
     TextView(this).apply {
         text = content
         textSize = size
@@ -158,6 +161,13 @@ fun View.enable(on: Boolean) {
 }
 
 fun Context.fieldBox() = rounded(WHITE, dp(14).toFloat()).apply { setStroke(dp(1), LINE) }
+
+/** "Ask" or "Tell" in bold blue, then what to say. */
+fun cardText(card: Card) = SpannableString("${if (card.kind == "ask") "Ask" else "Tell"}   ${card.line}").apply {
+    val end = indexOf(' ')
+    setSpan(ForegroundColorSpan(BLUE), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+}
 
 /** A drop-down list in the same box as the text fields. */
 fun Context.picker(options: List<String>) = Spinner(this).apply {

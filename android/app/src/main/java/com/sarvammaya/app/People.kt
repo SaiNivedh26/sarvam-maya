@@ -1,6 +1,7 @@
 package com.sarvammaya.app
 
 import android.content.Context
+import android.telephony.PhoneNumberUtils
 import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,11 +14,22 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 const val MAX_CARDS = 5
+const val MAX_MEMORIES = 20
+
+/** How someone seemed, with the colour of its dot. The names match the server's. */
+val FEELINGS = linkedMapOf(
+    "happy" to 0xFFF2A900.toInt(), "excited" to 0xFFFF6B35.toInt(), "calm" to 0xFF4FA3E0.toInt(),
+    "loving" to 0xFFE0559A.toInt(), "lonely" to 0xFF7A5CC2.toInt(), "tired" to 0xFF8A8D9C.toInt(),
+    "worried" to 0xFF2E8B7A.toInt(), "sad" to 0xFF3C4FB0.toInt(), "upset" to 0xFFC43C2E.toInt(),
+)
 val LANGUAGES = listOf("English", "Hindi", "Tamil", "Malayalam", "Other")
 val LANGUAGE_CODES = listOf("en-IN", "hi-IN", "ta-IN", "ml-IN", "")
 
 /** Something to ask or tell a person on the next call. */
 data class Card(val id: String, val kind: String, val line: String, val about: String, val created: String)
+
+/** What one call was about and how they seemed. */
+data class Memory(val date: String, val summary: String, val feeling: String)
 
 data class Friend(
     val number: String,
@@ -25,6 +37,7 @@ data class Friend(
     val relationship: String = "",
     val language: String = "",
     val cards: List<Card> = emptyList(),
+    val memories: List<Memory> = emptyList(),
     val lastCall: Long = 0,
     /** The owner asked not to be shown the note screen for this number. */
     val muted: Boolean = false,
@@ -56,6 +69,12 @@ fun writeCards(cards: List<Card>) = JSONArray(cards.map {
     JSONObject().put("id", it.id).put("kind", it.kind).put("line", it.line).put("about", it.about).put("created", it.created)
 })
 
+fun readMemory(o: JSONObject) = Memory(o.getString("date"), o.getString("summary"), o.optString("feeling"))
+
+fun writeMemories(memories: List<Memory>) = JSONArray(memories.map {
+    JSONObject().put("date", it.date).put("summary", it.summary).put("feeling", it.feeling)
+})
+
 /** Everyone the owner keeps notes for. Saved only on this phone. Use from the main thread. */
 object People {
     /** Cards ticked off during the current call. */
@@ -80,7 +99,9 @@ object People {
                 val o = all.getJSONObject(key)
                 found[key] = Friend(
                     o.getString("number"), o.optString("name"), o.optString("relationship"), o.optString("language"),
-                    readCards(o.getJSONArray("cards")), o.optLong("lastCall"), o.optBoolean("muted"),
+                    readCards(o.getJSONArray("cards")),
+                    o.optJSONArray("memories")?.let { m -> List(m.length()) { readMemory(m.getJSONObject(it)) } }.orEmpty(),
+                    o.optLong("lastCall"), o.optBoolean("muted"),
                 )
             }
         } catch (e: org.json.JSONException) {
@@ -94,7 +115,8 @@ object People {
         val all = JSONObject()
         loaded(context).forEach { (key, f) ->
             all.put(key, JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship)
-                .put("language", f.language).put("cards", writeCards(f.cards)).put("lastCall", f.lastCall).put("muted", f.muted))
+                .put("language", f.language).put("cards", writeCards(f.cards))
+                .put("memories", writeMemories(f.memories)).put("lastCall", f.lastCall).put("muted", f.muted))
         }
         val target = AtomicFile(file(context))
         val out = target.startWrite()
@@ -111,9 +133,10 @@ object People {
 
     fun find(context: Context, number: String?): Friend? = personKey(number)?.let { loaded(context)[it] }
 
+    fun shown(number: String): String = PhoneNumberUtils.formatNumber(number, "IN") ?: number
+
     /** The name saved for a number, or the number itself. */
-    fun nameOf(context: Context, number: String): String =
-        find(context, number)?.name?.ifEmpty { null } ?: android.telephony.PhoneNumberUtils.formatNumber(number, "IN") ?: number
+    fun nameOf(context: Context, number: String): String = find(context, number)?.name?.ifEmpty { null } ?: shown(number)
 
     fun save(context: Context, friend: Friend) {
         loaded(context)[personKey(friend.number) ?: return] = friend
