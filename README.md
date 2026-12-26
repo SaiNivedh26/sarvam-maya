@@ -60,24 +60,17 @@ API keys stay on the computer running the server.
 
 ## Progress
 
-What we tried, and what each step improved. Figures come from small test runs on the same lines before and after.
+How Maya has grown, from the point of view of someone using her:
 
-| Area | What we tried | Before | Now |
-| --- | --- | --- | --- |
-| Speaking pace | Moved call audio from Sarvam's voice websocket to its HTTP stream, which follows the pace setting | 4.12 s a line | 2.65 s a line |
-| Silent gaps | Same change | 1.46 s a line | 0.70 s a line |
-| Expression | Same change, measured as pitch movement | 1.23 semitones | 1.45 semitones |
-| Repeated or extra words | Shortened pauses in the recording and removed "..." and hyphens from the text | 7 of 16 lines | 1 of 16 lines |
-| Reply writing time | Turned off the model's thinking step | about 2 s | 0.5 to 0.8 s in most turns |
-| Repeated "டா" | Rewrote the examples and capped it in code | in most replies | none in an 11-turn replay |
-| Adding Maya to a call | Requested as soon as you dial, then answered and merged by the app | two taps | no taps |
-
-Other choices made along the way:
-
-- **Voice**: compared nine versions of the cloned voice side by side at phone quality, then picked one by ear.
-- **Reply model**: compared Sarvam-hosted models on the same conversation for casual wording and speed, then picked `deepseekv4.1-flash-1214`.
-- **Prompt**: compared a rule list, a short briefing and real conversation turns. The briefing with real turns flowed best.
-- **Casual wording**: tested Sarvam's colloquial translation, and kept direct replies because they suit friends better and arrive sooner.
+| | At first | Now |
+| --- | --- | --- |
+| **Joining a call** | You added her and merged the calls yourself | She joins by herself when you dial or answer |
+| **Her voice** | Your voice, but slow and with long pauses | Your voice at an everyday talking speed, with a steady flow |
+| **How she talks** | Polite, written-sounding lines | Short, casual lines, the way friends talk |
+| **Languages** | Mostly English | Tanglish, Manglish, Hinglish and more, chosen for each person |
+| **Conversation** | Answered line by line, often with another question | Reacts first, takes turns and says it more simply if they didn't follow |
+| **Knowing people** | Every caller was the same | Knows who they are to you and what you last talked about |
+| **Getting started** | Typed each person in | Picks up your phone's contacts and recent calls |
 
 ## Requirements
 
