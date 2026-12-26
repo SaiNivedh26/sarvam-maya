@@ -152,3 +152,60 @@ def test_auto_mode_speaks_one_reply_and_stop_ai_ends_it(monkeypatch):
 
     asyncio.run(run())
     assert spoken == ["Aama, super da."]
+
+
+# ----- notes -----
+OLD = {"id": "a1", "kind": "ask", "line": "How is your knee?", "about": "Her knee hurts", "created": "2026-12-20"}
+
+
+def post_note(monkeypatch=None, reply="[]", auth=True, **fields):
+    from types import SimpleNamespace as NS
+
+    import notes
+
+    if monkeypatch:
+        answer = NS(choices=[NS(message=NS(content=reply))])
+        monkeypatch.setattr(notes, "sarvam", lambda: NS(chat=NS(completions_v2=lambda **_: answer)))
+    headers = {"Authorization": f"Bearer {config.pairing_token()}"} if auth else {}
+    return client.post("/notes", headers=headers, data={"today": "2026-12-26", **fields})
+
+
+def test_notes_need_token_and_one_input():
+    assert post_note(auth=False, text="hi").status_code == 401
+    assert post_note().status_code == 400
+    headers = {"Authorization": f"Bearer {config.pairing_token()}"}
+    both = client.post("/notes", headers=headers, data={"today": "2026-12-26", "text": "hi"},
+                       files={"file": ("a.wav", b"x", "audio/wav")})
+    assert both.status_code == 400
+    assert post_note(text="hi", today="soon").status_code == 400
+    assert post_note(text="hi", cards="{").status_code == 400
+
+
+def test_notes_carry_open_cards_and_date_new_ones(monkeypatch):
+    import json
+
+    reply = json.dumps([{"keep": "a1", "line": "reworded"},
+                        {"kind": "tell", "line": "I got the job!", "about": "New job"}])
+    cards = post_note(monkeypatch, reply, text="secret words", cards=json.dumps([OLD])).json()["cards"]
+    assert cards[0] == OLD
+    assert cards[1]["created"] == "2026-12-26" and cards[1]["id"] not in ("", "a1")
+
+
+@pytest.mark.parametrize("reply", ["", "sorry", "[1]", '[{"kind":"joke","line":"x","about":"y"}]',
+                                   '[{"kind":"ask","line":" ","about":"y"}]', '[{"kind":"ask"'])
+def test_notes_reject_malformed_replies(monkeypatch, caplog, reply):
+    res = post_note(monkeypatch, reply, text="secret words")
+    assert res.status_code == 502
+    assert "secret" not in caplog.text
+
+
+def test_notes_limit_and_unknown_card():
+    import json
+
+    import notes
+
+    many = [{"kind": "ask", "line": f"q{n}", "about": ""} for n in range(9)]
+    cards = notes.read_cards(json.dumps(many), [OLD], "2026-12-26")
+    assert len(cards) == 5 and len({c["id"] for c in cards}) == 5
+    with pytest.raises(ValueError):
+        notes.read_cards('[{"keep": "made-up"}]', [OLD], "2026-12-26")

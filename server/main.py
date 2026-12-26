@@ -12,6 +12,7 @@ from twilio.twiml.voice_response import Gather, VoiceResponse
 import assistant
 import config
 import merged
+import notes
 import sarvam_stt
 import voice_clone
 
@@ -19,6 +20,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s
 log = logging.getLogger("maya")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(voice_clone.router)
+app.include_router(notes.router)
 
 PROMPTS = {
     "outbound": "This is Sarvam Maya. This call is transcribed by A I, and some lines may be spoken "
