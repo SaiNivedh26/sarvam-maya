@@ -147,6 +147,19 @@ New screens use the existing illustrated style and helpers in `Style.kt`.
 
 ---
 
+## Added while building: Maya remembers past calls and feelings
+
+Asked for by the owner on 26 December 2026.
+
+- Each note also makes a **memory**: a short summary with real dates, and how the person seemed (happy, excited, calm, loving, lonely, tired, worried, sad, upset, or not sure). The owner checks and edits it with the cards. The phone keeps the last 20 per person.
+- **Adding Maya** sends her that person's name, relationship, open cards and last 6 memories, never the number. The server holds them in memory and clears them when the call ends. This is "Knowing who is on the call" from Part 2, brought forward.
+- **Replies:** she brings back a memory only when it fits, says so when she does not remember, and never agrees to plans.
+- **Feelings:** she judges how the person seems from their words, not from the sound of their voice. Her words change, and so does her speed: slower for sad, quicker for excited. Sarvam's cloned voice has no emotion setting.
+- **Person page:** past calls with a coloured dot for each feeling, newest first.
+- Memories still come only from the owner's own note. Making them from the live call stays in Part 2, after the other person has been asked.
+
+---
+
 ## Part 2: Maya listens live
 
 Starts only when Part 1 works on a real phone.
