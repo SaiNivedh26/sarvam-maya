@@ -8,13 +8,12 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from assistant import FEELINGS
+from assistant import FEELINGS, MIXES
 from voice_clone import require_app, sarvam
 
 log = logging.getLogger("maya.notes")
 MODEL = "gemma4"
 MAX_CARDS = 5
-LANGUAGES = {"en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil", "ml-IN": "Malayalam"}
 
 PROMPT = f"""You help someone remember what matters to a person they love, so their next phone call never runs dry.
 You get their note about the call that just ended and the cards still open from earlier calls.
@@ -46,6 +45,13 @@ Rules:
 Reply with only a JSON object: {{"memory": {{"summary": "", "feeling": ""}}, "cards": []}}"""
 
 router = APIRouter(dependencies=[Depends(require_app)])
+
+
+def line_language(mix: str) -> str:
+    """The cards are read on screen, so they stay in English letters whatever the mix."""
+    if other := MIXES.get(mix):
+        return f"{other} mixed with English ({mix})"
+    return mix[:80] or "English"
 
 
 def read_reply(reply: str, open_cards: list[dict], today: str) -> tuple[dict | None, list[dict]]:
@@ -114,7 +120,7 @@ def notes(today: str = Form(...), name: str = Form(""), relationship: str = Form
                       {"role": "user", "content": (
                           f"Today: {day:%A} {day.day} {day:%B %Y}\nCalendar: tomorrow is {week}\n"
                           f"The person: {name[:60] or 'not said'}, {relationship[:80] or 'not said'}\n"
-                          f"Write each line in: {LANGUAGES.get(language, 'English')}, using English letters\n"
+                          f"Write each line in: {line_language(language)}, using English letters\n"
                           f"Open cards: {json.dumps(open_cards, ensure_ascii=False)}\n\nMy note:\n{heard}")}])
         memory, made = read_reply(reply.choices[0].message.content or "", open_cards, today)
     except HTTPException:

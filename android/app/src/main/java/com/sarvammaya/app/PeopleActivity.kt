@@ -1,21 +1,20 @@
 package com.sarvammaya.app
 
-import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
-import android.telecom.TelecomManager
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /** Everyone the owner keeps notes for, or one of them when opened with a number. */
 class PeopleActivity : Activity() {
@@ -51,10 +50,18 @@ class PeopleActivity : Activity() {
 
     private fun list() {
         val (muted, friends) = People.all(this).partition { it.muted }
+        content.addView(pill("From your phone", BLUE, WHITE, R.drawable.ic_call) {
+            startActivity(Intent(this, PhoneActivity::class.java))
+        })
         if (friends.isEmpty()) content.addView(label(
-            "Nobody here yet. After your next call, tell Maya what you two talked about, and they’ll appear here.", 18f, INK, 400))
+            "Nobody here yet. Add someone from your phone, or tell Maya what you talked about after your next call.", 18f, INK, 400),
+            box(top = 14))
         friends.forEach { f ->
-            val cards = if (f.cards.size == 1) "1 thing to say" else "${f.cards.size} things to say"
+            val cards = when (f.cards.size) {
+                0 -> ""
+                1 -> "1 thing to say"
+                else -> "${f.cards.size} things to say"
+            }
             val about = listOf(f.relationship, cards, lastCallText(f.lastCall, System.currentTimeMillis()))
             content.addView(column().apply {
                 background = rounded(WHITE, dp(16).toFloat())
@@ -83,6 +90,16 @@ class PeopleActivity : Activity() {
         content.addView(label(about.filter { it.isNotEmpty() }.joinToString("  ·  "), 16f, GREY, 400))
         content.addView(pill("Call ${f.name}", GREEN, WHITE, R.drawable.ic_call) { call(f.number) }, box(top = 14))
 
+        val relationships = listOf("Not set") + RELATIONSHIPS +
+            listOfNotNull(f.relationship.takeIf { it.isNotEmpty() && it !in RELATIONSHIPS })
+        choose("Who they are to you", relationships, relationships.indexOf(f.relationship)) {
+            People.save(this, f.copy(relationship = if (it == 0) "" else relationships[it]))
+        }
+        val mixes = mixChoices(f.mix)
+        choose("How you talk with them", mixes, mixes.indexOf(f.mix)) {
+            People.save(this, f.copy(mix = if (it == 0) "" else mixes[it]))
+        }
+
         content.addView(label("Things to say", 22f, INK, 700, wide = true), box(top = 28))
         if (f.cards.isEmpty()) content.addView(label("Nothing yet.", 17f, GREY, 400), box(top = 6))
         f.cards.forEach { card ->
@@ -105,10 +122,49 @@ class PeopleActivity : Activity() {
             }, "Delete this memory?") { People.save(this, f.copy(memories = f.memories - m)) }, box(top = 8))
         }
 
+        history(f.number)
+
         content.addView(pill("Add a note", BLUE, WHITE, R.drawable.ic_mic) { startActivity(NoteActivity.open(this, f.number)) }, box(top = 28))
         content.addView(pill("Delete everything about ${f.name}", CREAM, RED) {
             confirm("Delete ${f.name}, with every card and memory? This can’t be undone.") { People.delete(this, f.number) }
         }, box(top = 8))
+    }
+
+    /** A drop-down with its label. Choosing redraws the page, so nothing on it holds the old value. */
+    private fun choose(name: String, options: List<String>, selected: Int, save: (Int) -> Unit) {
+        val start = selected.coerceAtLeast(0)
+        val list = picker(options).apply {
+            setSelection(start)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) {
+                    if (i == start) return
+                    save(i)
+                    render()
+                }
+
+                override fun onNothingSelected(p: AdapterView<*>?) {}
+            }
+        }
+        content.addView(label(name, 15f, INK, 600).apply { labelFor = list.id }, box(top = 18))
+        content.addView(list, box(height = dp(54), top = 7))
+    }
+
+    /** The last few calls with them, from the phone's own history. */
+    private fun history(number: String) {
+        val section = column()
+        content.addView(section)
+        thread {
+            val calls = PhoneBook.calls(this).filter { personKey(it.number) == personKey(number) }.take(5)
+            runOnUiThread {
+                if (calls.isEmpty()) return@runOnUiThread
+                section.addView(label("Recent calls", 22f, INK, 700, wide = true), box(top = 28))
+                calls.forEach {
+                    val day = DateUtils.formatDateTime(this, it.at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+                    val length = if (it.seconds >= 60) "  ·  ${it.seconds / 60} min" else ""
+                    section.addView(label("${it.kind}  ·  $day$length", 16f, GREY, 400), box(top = 6))
+                }
+            }
+        }
     }
 
     private fun removable(body: View, question: String, remove: () -> Unit) = row().apply {
@@ -123,15 +179,7 @@ class PeopleActivity : Activity() {
             .setPositiveButton("Delete") { _, _ -> action(); render() }.show()
     }
 
-    private fun call(number: String) {
-        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 1) // the owner taps Call again
-            return
-        }
-        getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", number, null), null)
-    }
-
     companion object {
-        private const val NUMBER = "number"
+        const val NUMBER = "number"
     }
 }

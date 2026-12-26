@@ -83,8 +83,11 @@ object Server {
         editor.apply()
         socket?.cancel()
         socket = null
+        status = "Not connected"
         connect(context)
     }
+
+    val connected get() = status != "Not connected" && status != "Connecting…" && socket != null
 
     fun send(type: String, vararg fields: Pair<String, Any>) {
         val message = JSONObject().put("type", type)
@@ -108,20 +111,43 @@ object Server {
         sendProfile(context)
     }
 
+    /** The owner's usual mix, or one of their own in words. */
+    fun saveMix(context: Context, mix: String) {
+        prefs(context).edit().putString("mix", mix).apply()
+        sendProfile(context)
+    }
+
+    /** What the owner said they would answer, for each situation, in this mix. */
+    fun examples(context: Context, mix: String): List<String> {
+        val saved = profile(context, "examples_$mix")
+        return if (saved.isEmpty()) List(SITUATIONS.size) { "" } else saved.split("\n")
+    }
+
+    fun saveExamples(context: Context, mix: String, answers: List<String>) {
+        prefs(context).edit().putString("examples_$mix", answers.joinToString("\n") { it.replace("\n", " ").trim() }).apply()
+        sendProfile(context)
+    }
+
+    private fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
+        .filter { it.second.isNotBlank() }.joinToString("\n") { "${it.first}: ${it.second}" }
+
     private fun sendProfile(context: Context) {
         socket?.send(
             JSONObject().put("type", "profile")
                 .put("relationship", profile(context, "relationship"))
                 .put("interests", profile(context, "interests"))
-                .put("style", profile(context, "style")).toString()
+                .put("style", profile(context, "style"))
+                .put("mix", profile(context, "mix"))
+                .put("examples", exampleText(context, profile(context, "mix"))).toString()
         )
     }
 
     /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
     fun sendPerson(context: Context) {
         val friend = People.find(context, CallService.instance?.talkingTo) ?: Friend("")
+        val mix = friend.mix.ifEmpty { profile(context, "mix") }
         socket?.send(
-            JSONObject().put("type", "person").put("name", friend.name).put("relationship", friend.relationship)
+            JSONObject().put("type", "person").put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
                 .put("memories", writeMemories(friend.memories.takeLast(6)))
                 .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked })).toString()
         )

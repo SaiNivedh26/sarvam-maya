@@ -45,6 +45,7 @@ class NoteActivity : Activity() {
     private lateinit var name: EditText
     private lateinit var relationship: EditText
     private lateinit var language: Spinner
+    private var mixes = emptyList<String>()
     private lateinit var typed: EditText
     private lateinit var ask: LinearLayout
     private lateinit var typeBox: LinearLayout
@@ -96,12 +97,11 @@ class NoteActivity : Activity() {
             addView(label(People.nameOf(this@NoteActivity, number) + length, 17f, GREY))
             addView(label("What did you two talk about, and how were they?", 26f, INK, 700, wide = true), box(top = 6))
             val who = column().apply {
-                name = field("Their name", "e.g. Amma", known?.name.orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+                name = field("Their name", "e.g. Amma", known?.name ?: PhoneBook.nameOf(this@NoteActivity, number).orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
                 relationship = field("Who they are to you", "e.g. my mother", known?.relationship.orEmpty(), SENTENCE)
-                language = picker(LANGUAGES).apply {
-                    setSelection(LANGUAGE_CODES.indexOf(known?.language ?: "en-IN").coerceAtLeast(0))
-                }
-                addView(label("Language you speak together", 15f, INK, 600).apply { labelFor = language.id }, box(top = 18))
+                mixes = mixChoices(known?.mix.orEmpty())
+                language = picker(mixes).apply { setSelection(mixes.indexOf(known?.mix.orEmpty()).coerceAtLeast(0)) }
+                addView(label("How you talk with them", 15f, INK, 600).apply { labelFor = language.id }, box(top = 18))
                 addView(language, box(height = dp(54), top = 7))
             }
             who.show(known == null)
@@ -235,13 +235,16 @@ class NoteActivity : Activity() {
         say("No microphone, so type it instead.")
     }
 
+    /** Empty for the owner's usual mix. */
+    private fun chosenMix() = if (language.selectedItemPosition <= 0) "" else mixes[language.selectedItemPosition]
+
     /** Sends the note, never the phone number. */
     private fun send() {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("today", LocalDate.now().toString())
             .addFormDataPart("name", name.text.toString().trim())
             .addFormDataPart("relationship", relationship.text.toString().trim())
-            .addFormDataPart("language", LANGUAGE_CODES[language.selectedItemPosition])
+            .addFormDataPart("language", chosenMix().ifEmpty { Server.profile(this, "mix") })
             .addFormDataPart("cards", writeCards(known?.cards.orEmpty()).toString())
         val audio = clip
         if (audio == null) body.addFormDataPart("text", typed.text.toString().trim())
@@ -322,7 +325,7 @@ class NoteActivity : Activity() {
         val new = if (summary.isEmpty() && mood.isEmpty()) emptyList() else listOf(Memory(LocalDate.now().toString(), summary, mood))
         People.save(this, before.copy(
             name = name.text.toString().trim(), relationship = relationship.text.toString().trim(),
-            language = LANGUAGE_CODES[language.selectedItemPosition], cards = made,
+            mix = chosenMix(), cards = made,
             memories = (before.memories + new).takeLast(MAX_MEMORIES), muted = false,
             lastCall = maxOf(before.lastCall, intent.getLongExtra(ENDED, 0)),
         ))

@@ -17,6 +17,7 @@ class CallService : InCallService() {
         override fun onStateChanged(call: Call, state: Int) {
             if (state == Call.STATE_ACTIVE) noteTalk(call)
             if (Calls.state() != Call.STATE_RINGING) notifyOngoing()
+            Join.consider()
             Calls.changed()
         }
 
@@ -79,7 +80,7 @@ class CallService : InCallService() {
             startActivity(screen().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         if (Calls.stateOf(call) == Call.STATE_ACTIVE) noteTalk(call)
-        Join.onCallAdded(call)
+        Join.consider()
         Calls.changed()
     }
 

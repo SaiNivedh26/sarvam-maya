@@ -22,8 +22,6 @@ val FEELINGS = linkedMapOf(
     "loving" to 0xFFE0559A.toInt(), "lonely" to 0xFF7A5CC2.toInt(), "tired" to 0xFF8A8D9C.toInt(),
     "worried" to 0xFF2E8B7A.toInt(), "sad" to 0xFF3C4FB0.toInt(), "upset" to 0xFFC43C2E.toInt(),
 )
-val LANGUAGES = listOf("English", "Hindi", "Tamil", "Malayalam", "Other")
-val LANGUAGE_CODES = listOf("en-IN", "hi-IN", "ta-IN", "ml-IN", "")
 
 /** Something to ask or tell a person on the next call. */
 data class Card(val id: String, val kind: String, val line: String, val about: String, val created: String)
@@ -35,7 +33,8 @@ data class Friend(
     val number: String,
     val name: String = "",
     val relationship: String = "",
-    val language: String = "",
+    /** How the owner talks with them. Empty means the owner's usual mix. */
+    val mix: String = "",
     val cards: List<Card> = emptyList(),
     val memories: List<Memory> = emptyList(),
     val lastCall: Long = 0,
@@ -98,7 +97,8 @@ object People {
             for (key in all.keys()) {
                 val o = all.getJSONObject(key)
                 found[key] = Friend(
-                    o.getString("number"), o.optString("name"), o.optString("relationship"), o.optString("language"),
+                    o.getString("number"), o.optString("name"), o.optString("relationship"),
+                    o.optString("mix").ifEmpty { mixFromCode(o.optString("language")) },
                     readCards(o.getJSONArray("cards")),
                     o.optJSONArray("memories")?.let { m -> List(m.length()) { readMemory(m.getJSONObject(it)) } }.orEmpty(),
                     o.optLong("lastCall"), o.optBoolean("muted"),
@@ -115,7 +115,7 @@ object People {
         val all = JSONObject()
         loaded(context).forEach { (key, f) ->
             all.put(key, JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship)
-                .put("language", f.language).put("cards", writeCards(f.cards))
+                .put("mix", f.mix).put("cards", writeCards(f.cards))
                 .put("memories", writeMemories(f.memories)).put("lastCall", f.lastCall).put("muted", f.muted))
         }
         val target = AtomicFile(file(context))
@@ -136,7 +136,8 @@ object People {
     fun shown(number: String): String = PhoneNumberUtils.formatNumber(number, "IN") ?: number
 
     /** The name saved for a number, or the number itself. */
-    fun nameOf(context: Context, number: String): String = find(context, number)?.name?.ifEmpty { null } ?: shown(number)
+    fun nameOf(context: Context, number: String): String =
+        find(context, number)?.name?.ifEmpty { null } ?: PhoneBook.nameOf(context, number) ?: shown(number)
 
     fun save(context: Context, friend: Friend) {
         loaded(context)[personKey(friend.number) ?: return] = friend

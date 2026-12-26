@@ -143,9 +143,10 @@ def test_auto_mode_speaks_one_reply_and_stop_ai_ends_it(monkeypatch):
         monkeypatch.setattr(assistant.Assistant, "_speak", fake_speak)
         helper.auto = True
         await helper._suggest(0)  # nothing heard yet: stays quiet
-        helper.lines = ["Them: it rained"]
+        helper.lines, helper.turns = ["Them: it rained"], 1
         await helper._suggest(0)
         await helper._speak_task
+        await helper._suggest(0)  # the same turn is not answered twice
         helper.heard({"final": True, "text": "so much"})
         await helper.stop_ai()
         await asyncio.sleep(0.6)
@@ -167,6 +168,7 @@ def note_reply(cards, summary="She is well.", feeling="happy"):
 def post_note(monkeypatch=None, reply="[]", auth=True, **fields):
     from types import SimpleNamespace as NS
 
+    import assistant
     import notes
 
     if monkeypatch:
@@ -209,6 +211,7 @@ def test_notes_reject_malformed_replies(monkeypatch, caplog, reply):
 
 
 def test_notes_limit_and_unknown_card():
+    import assistant
     import notes
 
     many = [{"kind": "ask", "line": f"q{n}", "about": ""} for n in range(9)]
@@ -245,3 +248,127 @@ def test_feeling_is_read_and_never_spoken():
     assert assistant.split_feeling("Feeling: furious\nHey") == ("", "Hey")
     assert assistant.split_feeling("Hey there") == ("", "Hey there")
     assert assistant.parse_suggestions('feeling: happy\n["Nice!", "Wow"]') == ["Nice!", "Wow"]
+
+
+# ----- language mix and relationship -----
+def test_mix_and_tone_follow_the_person():
+    import assistant
+    profile = {"mix": "English", "examples": "default lines"}
+    assistant.set_person({"relationship": "my manager", "mix": "Tanglish", "examples": "சொல்லுங்க sir"})
+    context = assistant.build_context(profile, [])
+    assert "Tamil and English mixed" in context and "சொல்லுங்க sir" in context
+    assert "default lines" not in context and "professional" in context
+    assistant.set_person({})
+    context = assistant.build_context(profile, [])
+    assert "relaxed Indian English" in context and "default lines" in context
+    assert "How to talk to them" not in context
+    assistant.person.clear()
+
+
+def test_custom_mix_and_note_language():
+    import assistant
+    import notes
+    assert "Tamil, Hindi and English" in assistant.speak_as("Tamil, Hindi and English")
+    assert notes.line_language("Manglish") == "Malayalam mixed with English (Manglish)"
+    assert notes.line_language("") == "English"
+
+
+def test_example_transcription_needs_the_app():
+    assert client.post("/clone/transcribe", files={"file": ("a.wav", b"x")}).status_code == 401
+
+
+# ----- natural speech -----
+def test_line_is_cleaned_for_the_voice():
+    import assistant
+    assert assistant.speakable("ம்ம்... சொல்லு, TV-ல என்ன...") == "ம்ம், சொல்லு, TVல என்ன."
+    assert assistant.speakable("Really? ... okay") == "Really? okay"
+    assert assistant.speakable("e-mail me") == "e-mail me"
+
+
+def test_reference_loses_long_pauses():
+    import array, io, wave
+    import voice_clone
+    tone, gap = [3000, -3000] * 4000, [0] * 16000  # half a second of sound, one of quiet, at 16 kHz
+    raw = io.BytesIO()
+    with wave.open(raw, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(array.array("h", gap + tone + gap + tone + gap).tobytes())
+    with wave.open(io.BytesIO(voice_clone.tighten(raw.getvalue()))) as w:
+        assert 1.4 < w.getnframes() / 16000 < 1.8
+    assert voice_clone.tighten(b"not audio") == b"not audio"
+
+
+def test_fillers_echo_and_casual_prompt():
+    import assistant
+    assert assistant.only_filler("ஆமா. okay!") and not assistant.only_filler("ஆமா, நாளைக்கு வரேன்")
+    assert assistant.is_echo("சும்மா தான் இருக்கேன், நீ என்ன பண்ற", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
+    assert not assistant.is_echo("நாளைக்கு என்ன plan?", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
+    assert "Tanglish sounds" in assistant.casual_for("Tanglish")
+    assert "slangy" in assistant.casual_for("Manglish") and not assistant.casual_for("English")
+
+
+def test_room_sound_between_words_is_silenced():
+    import array, io, wave
+    import voice_clone
+    tone, hum = [3000, -3000] * 4000, [100, -100] * 4000
+    raw = io.BytesIO()
+    with wave.open(raw, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(array.array("h", tone + hum + tone).tobytes())
+    with wave.open(io.BytesIO(voice_clone.hush(raw.getvalue()))) as w:
+        out = array.array("h", w.readframes(w.getnframes()))
+    assert out[100] == 3000 and out[12000] == 0 and len(out) == 24000
+
+
+def test_reply_does_not_open_with_a_hesitation():
+    import assistant
+    assert assistant.clean_line("ம்ம், சாப்டேன் டா.") == "சாப்டேன் டா."
+    assert assistant.clean_line("Haha, ஆ சும்மா தான்.") == "சும்மா தான்."
+    for kept in ("ஆமா டா, சாப்டேன்.", "Umbrella எடுத்துக்கோ.", "அய்யோ, என்னாச்சு?", "Hmm"):
+        assert assistant.clean_line(kept) == kept
+
+
+def test_call_goes_to_the_model_as_turns_and_questions_do_not_pile_up():
+    import assistant
+    turns = assistant.as_chat(["Them: hi", "Them: there", "You: hello. how are you?"])
+    assert [t["role"] for t in turns] == ["user", "assistant", "user"]
+    assert turns[0]["content"] == "hi\nthere"
+    assert assistant.asked(["You: saptiya?", "Them: yes"]) and not assistant.asked(["Them: saptiya?"])
+    assert assistant.drop_question("Nothing much, just home. You?") == "Nothing much, just home."
+    assert assistant.drop_question("Really? What happened?") == "Really? What happened?"
+
+
+def test_pet_words_are_rare():
+    from assistant import ease_pet_words as ease
+    assert ease("சும்மா தான்டா, வீட்ல இருக்கேன் டா.", []) == "சும்மா தான்டா, வீட்ல இருக்கேன்."
+    assert ease("என்னடா ஆச்சு?", ["You: சாப்டேன் டா.", "Them: ok"]) == "என்ன ஆச்சு?"
+    assert ease("டா, சொல்லு டா", ["You: வா டா"]) == "சொல்லு"
+    for whole in ("டேட்டா இல்ல.", "ஆமாண்டா.", "எப்படி இருக்க?", "பாட்டி வந்தாங்க."):
+        assert ease(whole, ["You: வா டா"]) == whole
+
+
+def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
+    import asyncio, base64
+    import assistant
+    asked, sent = {}, []
+
+    async def stream(**kw):
+        asked.update(kw)
+        yield b"abc"
+
+    async def send(m):
+        sent.append(m)
+
+    async def run():
+        a = assistant.Assistant(send, send, "sid")
+        monkeypatch.setattr(a.client.voice_cloning, "convert_stream", stream, raising=False)
+        await a._speak("hello")
+        return a.lines
+    monkeypatch.setattr(assistant.voice_clone, "saved", lambda: {"voice_id": "v"})
+    assert asyncio.run(run()) == ["You: hello"]
+    assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "mulaw"
+    assert base64.b64decode(sent[0]["media"]["payload"]) == b"abc" and sent[-1]["event"] == "mark"

@@ -12,11 +12,16 @@ import config
 import sarvam_stt
 
 
-def place_call() -> None:
+def place_call() -> str:
     """Ring the owner's own phone, and nothing else."""
-    Client(config.TWILIO_SID, config.TWILIO_TOKEN).calls.create(
+    return Client(config.TWILIO_SID, config.TWILIO_TOKEN).calls.create(
         to=config.TARGET_NUMBER, from_=config.TWILIO_NUMBER,
-        url=f"{config.public_url()}/voice/merge", method="POST", time_limit=540)
+        url=f"{config.public_url()}/voice/merge", method="POST", time_limit=540).sid
+
+
+def cancel_call(sid: str) -> None:
+    """Stop a call to the owner that is no longer wanted."""
+    Client(config.TWILIO_SID, config.TWILIO_TOKEN).calls(sid).update(status="completed")
 
 
 class MergedCall:
@@ -47,8 +52,9 @@ class MergedCall:
 
     def audio(self, chunk: bytes):
         if self.queue:
-            # do not transcribe our own AI line
-            silent = self.helper.speaking
+            # While Maya talks for the owner, keep listening so nothing they say is lost: her own
+            # voice isn't in this stream. With the owner unmuted, do not transcribe our own AI line.
+            silent = self.helper.speaking and not self.helper.auto
             self.queue.put_nowait(b"\xff" * len(chunk) if silent else chunk)
 
     async def close(self):

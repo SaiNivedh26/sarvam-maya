@@ -57,9 +57,7 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var mayaNote: TextView
     private lateinit var choices: LinearLayout
-    private lateinit var mergeAgain: Button
     private lateinit var keyRow: LinearLayout
-    private lateinit var addMaya: Button
     private lateinit var mute: Button
     private lateinit var speaker: Button
     private lateinit var stopAi: Button
@@ -251,14 +249,9 @@ class MainActivity : Activity() {
         mayaNote = label("", 16f, WHITE)
         tableNote = label("", 16f, WHITE)
         choices = column()
-        mergeAgain = pill("Merge calls", WHITE, BLUE) { Join.merge() }
         keyRow = row().apply {
             addView(pill("Press 1", WHITE, INK) { Calls.press('1') }, box(0, weight = 1f))
             addView(pill("Press 2", WHITE, INK) { Calls.press('2') }, box(0, weight = 1f).apply { marginStart = dp(10) })
-        }
-        addMaya = pill("Add Maya", WHITE, BLUE, R.drawable.ic_call) { Join.start() }.apply {
-            textSize = 20f
-            minHeight = dp(62)
         }
 
         // unmuting by hand means the owner wants to talk, so auto replies stop
@@ -300,9 +293,7 @@ class MainActivity : Activity() {
             setBackgroundColor(BLUE)
             addView(tableEdge, box(height = dp(7)))
             addView(tableNote, side(box(top = 6)))
-            addView(mergeAgain, side(box(top = 10)))
             addView(keyRow, side(box(top = 10)))
-            addView(addMaya, side(box(top = 10)))
             addView(row().apply {
                 setPadding(dp(12), dp(14), dp(12), dp(18))
                 listOf(mute, speaker, stopAi, hangUp).forEach { addView(it, box(0, weight = 1f)) }
@@ -390,8 +381,6 @@ class MainActivity : Activity() {
         val idle = state == Call.STATE_ACTIVE && Join.step == Join.Step.IDLE
         // the keypad is only needed when Maya herself rang us for a practice call
         keyRow.show(idle && primary != null && Calls.isMaya(primary))
-        addMaya.show(idle && Calls.friend() != null && Calls.maya() == null)
-        mergeAgain.show(Join.step == Join.Step.MERGING)
 
         // a switched-on control is white
         val muted = CallService.instance?.isMuted() == true

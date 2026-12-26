@@ -29,6 +29,16 @@ class PeopleTest {
     }
 
     @Test
+    fun mixesPickTheRecordingLanguage() {
+        assertEquals("ta-IN", cloneCode("Tanglish"))
+        assertEquals("ml-IN", cloneCode("Manglish"))
+        assertEquals("ta-IN", cloneCode("tamil, hindi and english"))
+        assertEquals("en-IN", cloneCode("English"))
+        assertEquals("", mixFromCode("en-IN"))
+        assertEquals("Malayalam", mixFromCode("ml-IN"))
+    }
+
+    @Test
     fun lastCallReadsNaturally() {
         val now = at("2026-12-26T09:00")
         assertEquals("", lastCallText(0, now, zone))

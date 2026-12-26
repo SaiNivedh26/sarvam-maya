@@ -30,6 +30,7 @@ PROMPTS = {
 }
 
 app_clients: set[WebSocket] = set()
+pending_call: str | None = None  # the call to the owner asked for last
 history: list[dict] = []  # current call's finished lines, memory only
 stream_tokens: dict[str, str] = {}  # one-time token -> call mode
 live: assistant.Assistant | None = None  # the call AI can speak into
@@ -210,8 +211,20 @@ async def media(ws: WebSocket):
             await publish({"type": "status", "text": "Transcription ended"})
 
 
+async def cancel_pending():
+    global pending_call
+    sid, pending_call = pending_call, None
+    if not sid:
+        return
+    try:
+        await asyncio.to_thread(merged.cancel_call, sid)
+    except Exception as exc:
+        log.error("cancel failed: %s", type(exc).__name__)
+
+
 @app.websocket("/app")
 async def app_socket(ws: WebSocket):
+    global pending_call
     offered = ws.headers.get("authorization", "")
     if not secrets.compare_digest(offered.encode(), f"Bearer {config.pairing_token()}".encode()):
         await ws.close(1008)
@@ -228,12 +241,16 @@ async def app_socket(ws: WebSocket):
             msg = await ws.receive_json()
             if msg.get("type") == "profile":
                 assistant.save_profile(str(msg.get("relationship", "")), str(msg.get("interests", "")),
-                                       str(msg.get("style", "")))
+                                       str(msg.get("style", "")), str(msg.get("mix", "")),
+                                       str(msg.get("examples", "")))
             elif msg.get("type") == "person":
                 assistant.set_person(msg)
+            elif msg.get("type") == "cancel" and not maya:
+                await cancel_pending()
             elif msg.get("type") == "join" and not maya:
+                await cancel_pending()  # never two calls ringing the owner
                 try:
-                    await asyncio.to_thread(merged.place_call)
+                    pending_call = await asyncio.to_thread(merged.place_call)
                 except Exception as exc:
                     log.error("join failed: %s: %s", type(exc).__name__, str(exc)[:200])
                     await publish({"type": "maya", "state": "failed"})
