@@ -81,6 +81,7 @@ object Join {
     fun start() {
         if (step != Step.IDLE) return
         set(Step.CALLING, "Asking Maya to call you…")
+        CallService.instance?.let(Server::sendPerson)
         Server.send("join")
         main.postDelayed(timeout, 45_000)
     }

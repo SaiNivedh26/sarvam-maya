@@ -36,11 +36,14 @@ object Transcripts {
 
 /** Lines the owner can tap. Only the server's own numbered suggestions can be spoken. */
 object Suggestions {
+    /** How the other person seems, going by their words. */
+    var feeling = ""
     var id = 0
     var items = listOf<String>()
 
     fun clear() {
         items = emptyList()
+        feeling = ""
     }
 }
 
@@ -114,6 +117,16 @@ object Server {
         )
     }
 
+    /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
+    fun sendPerson(context: Context) {
+        val friend = People.find(context, CallService.instance?.talkingTo) ?: Friend("")
+        socket?.send(
+            JSONObject().put("type", "person").put("name", friend.name).put("relationship", friend.relationship)
+                .put("memories", writeMemories(friend.memories.takeLast(6)))
+                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked })).toString()
+        )
+    }
+
     fun connect(context: Context) {
         val app = context.applicationContext
         val url = url(app)
@@ -134,6 +147,7 @@ object Server {
                 Transcripts.clear()
                 Suggestions.clear()
                 sendProfile(app)
+                if (Join.step != Join.Step.IDLE) sendPerson(app)
                 update("Connected")
             }
 
@@ -146,6 +160,9 @@ object Server {
                     val items = msg.getJSONArray("items")
                     Suggestions.id = msg.getInt("id")
                     Suggestions.items = List(items.length()) { items.getString(it) }
+                    Calls.changed()
+                } else if (msg.getString("type") == "feeling") {
+                    Suggestions.feeling = msg.getString("value")
                     Calls.changed()
                 } else if (msg.getString("type") == "maya") {
                     Join.onServer(msg.getString("state"))
