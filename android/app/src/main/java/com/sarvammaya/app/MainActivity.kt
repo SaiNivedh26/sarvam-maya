@@ -36,8 +36,11 @@ class MainActivity : Activity() {
     // on a call
     private lateinit var callState: TextView
     private lateinit var number: TextView
-    private lateinit var wave: View
-    private lateinit var quietWave: View
+    private lateinit var header: FrameLayout
+    private lateinit var fullScene: View
+    private lateinit var chat: LinearLayout
+    private lateinit var tableEdge: View
+    private lateinit var tableNote: TextView
     private lateinit var autoRow: LinearLayout
     private lateinit var autoNote: TextView
     private lateinit var letMaya: Button
@@ -53,6 +56,7 @@ class MainActivity : Activity() {
     private lateinit var stopAi: Button
     private lateinit var hangUp: Button
     private var shownChoices = listOf<String>()
+    private var shownFull: Boolean? = null
 
     private val roles by lazy { getSystemService(RoleManager::class.java) }
 
@@ -217,7 +221,6 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setAutoSizeTextTypeUniformWithConfiguration(16, 30, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        wave = Wave(this, BLUE, 5, 5, .9)
         autoNote = label("", 17f, INK)
         autoRow = row().apply {
             addView(autoNote, box(0, weight = 1f))
@@ -233,22 +236,17 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(lines)
         }
-        quietWave = Wave(this, 0xFF3A3D4D.toInt(), 9, 5, 1.15)
-        val middle = FrameLayout(this).apply {
-            addView(quietWave, FrameLayout.LayoutParams(FILL, dp(230), Gravity.CENTER))
-            addView(scroll, FrameLayout.LayoutParams(FILL, FILL))
-        }
-
         mayaNote = label("", 16f, WHITE)
+        tableNote = label("", 16f, WHITE)
         choices = column()
-        mergeAgain = pill("Merge calls", BLUE, WHITE) { Join.merge() }
+        mergeAgain = pill("Merge calls", WHITE, BLUE) { Join.merge() }
         keyRow = row().apply {
             addView(pill("Press 1", WHITE, INK) { Calls.press('1') }, box(0, weight = 1f))
             addView(pill("Press 2", WHITE, INK) { Calls.press('2') }, box(0, weight = 1f).apply { marginStart = dp(10) })
         }
-        addMaya = pill("Add Maya", BLUE, WHITE, R.drawable.ic_call, radius = 34) { Join.start() }.apply {
+        addMaya = pill("Add Maya", WHITE, BLUE, R.drawable.ic_call) { Join.start() }.apply {
             textSize = 20f
-            minHeight = dp(68)
+            minHeight = dp(62)
         }
 
         // unmuting by hand means the owner wants to talk, so auto replies stop
@@ -257,25 +255,51 @@ class MainActivity : Activity() {
         stopAi = round("Stop AI") { Join.stopAi() }
         hangUp = round("Hang up") { Calls.hangUp() }
 
-        return column().apply {
-            val side = { v: LinearLayout.LayoutParams -> v.apply { marginStart = dp(20); marginEnd = dp(20) } }
-            setPadding(0, dp(22), 0, dp(18))
-            addView(topRow(callState), side(box()))
-            addView(number, side(box(height = dp(44), top = 10)))
-            addView(wave, box(height = dp(56), top = 8))
-            addView(autoRow, side(box(top = 12)))
-            addView(letMaya, side(box(top = 12)))
-            addView(middle, box(height = 0, weight = 1f, top = 8))
-            addView(mayaNote, side(box(top = 10)))
+        fullScene = Scene(this, R.drawable.scene_on_call, NIGHT_SKY)
+        header = FrameLayout(this).apply {
+            addView(fullScene, FrameLayout.LayoutParams(FILL, FILL))
+            addView(column().apply {
+                setPadding(dp(22), dp(20), dp(22), 0)
+                addView(topRow(callState))
+                addView(number, box(height = dp(44), top = 2))
+            })
+        }
+        val side = { v: LinearLayout.LayoutParams -> v.apply { marginStart = dp(20); marginEnd = dp(20) } }
+        chat = column().apply {
+            setPadding(0, 0, 0, dp(14))
+            addView(autoRow, side(box(top = 6)))
+            addView(letMaya, side(box(top = 6)))
+            addView(scroll, box(height = 0, weight = 1f, top = 8))
+            addView(mayaNote, side(box(top = 8)))
             addView(choices, side(box()))
+        }
+        tableEdge = View(this).apply { setBackgroundColor(EDGE) }
+        val table = column().apply {
+            setBackgroundColor(BLUE)
+            addView(tableEdge, box(height = dp(7)))
+            addView(tableNote, side(box(top = 6)))
             addView(mergeAgain, side(box(top = 10)))
             addView(keyRow, side(box(top = 10)))
             addView(addMaya, side(box(top = 10)))
             addView(row().apply {
-                setPadding(dp(12), dp(18), dp(12), 0)
+                setPadding(dp(12), dp(14), dp(12), dp(18))
                 listOf(mute, speaker, stopAi, hangUp).forEach { addView(it, box(0, weight = 1f)) }
             })
         }
+        return column().apply {
+            addView(header, box())
+            addView(chat, box(height = 0, weight = 1f))
+            addView(table)
+        }
+    }
+
+    /** With nothing said yet the drawing fills the screen; after that it makes room for the chat. */
+    private fun showScene(full: Boolean) {
+        if (shownFull == full) return
+        shownFull = full
+        chat.show(!full)
+        tableEdge.show(!full)
+        header.layoutParams = if (full) box(height = 0, weight = 1f) else box()
     }
 
     /** A line with [start] on the left and the server's state on the right. */
@@ -295,9 +319,9 @@ class MainActivity : Activity() {
         val isRinging = state == Call.STATE_RINGING
         // the light screen means Maya is talking for the owner
         val light = inCall && !isRinging && Join.step == Join.Step.ON && Join.auto
-        val ground = if (!inCall) EVENING_SKY else if (isRinging) NIGHT_SKY else if (light) PALE else INK
+        val ground = if (!inCall) EVENING_SKY else if (light) PALE else NIGHT_SKY
         root.setBackgroundColor(ground)
-        bars(ground, light || !inCall, if (!inCall) WHITE else if (isRinging) BLUE else ground)
+        bars(ground, light || !inCall, if (!inCall) WHITE else BLUE, !inCall)
 
         home.show(!inCall)
         ringing.show(isRinging)
@@ -321,12 +345,16 @@ class MainActivity : Activity() {
         listOf(callState, number, mayaNote, chips.last()).forEach { it.setTextColor(ink) }
 
         val on = Join.step == Join.Step.ON
-        wave.show(light)
+        val full = !on && Transcripts.lines().isEmpty() && Suggestions.items.isEmpty()
+        showScene(full)
+        fullScene.show(full)
         autoRow.show(light)
         autoNote.text = Join.note
         letMaya.show(on && !light)
         mayaNote.text = Join.note
         mayaNote.show(!light && Join.note.isNotEmpty())
+        tableNote.text = Join.note
+        tableNote.show(full && Join.note.isNotEmpty())
 
         val primary = Calls.primary()
         val idle = state == Call.STATE_ACTIVE && Join.step == Join.Step.IDLE
@@ -335,18 +363,15 @@ class MainActivity : Activity() {
         addMaya.show(idle && Calls.friend() != null && Calls.maya() == null)
         mergeAgain.show(Join.step == Join.Step.MERGING)
 
-        val plain = if (light) WHITE else DIM
+        // a switched-on control is white
         val muted = CallService.instance?.isMuted() == true
         val loud = CallService.instance?.isSpeakerOn() == true
-        // a switched-on control is filled with the opposite colour
-        val lit = if (light) BLUE else WHITE
-        val onLit = if (light) WHITE else INK
         mute.text = if (muted) "Unmute" else "Mute"
-        mute.paint(if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (muted) lit else plain, if (muted) onLit else ink, ink)
+        mute.paint(if (muted) R.drawable.ic_mic_off else R.drawable.ic_mic, if (muted) WHITE else DEEP, if (muted) BLUE else WHITE, WHITE)
         speaker.text = if (loud) "Earpiece" else "Speaker"
-        speaker.paint(R.drawable.ic_speaker, if (loud) lit else plain, if (loud) onLit else ink, ink)
-        stopAi.paint(R.drawable.ic_stop, if (light) INK else DIM, WHITE, ink)
-        hangUp.paint(R.drawable.ic_hang_up, RED, WHITE, ink)
+        speaker.paint(R.drawable.ic_speaker, if (loud) WHITE else DEEP, if (loud) BLUE else WHITE, WHITE)
+        stopAi.paint(R.drawable.ic_stop, INK, WHITE, WHITE)
+        hangUp.paint(R.drawable.ic_hang_up, RED, WHITE, WHITE)
 
         renderLines(light)
         // rebuild only when the lines change, so a tap is never lost to a redraw
@@ -365,7 +390,6 @@ class MainActivity : Activity() {
     /** Chat bubbles: the other person on the left, the owner and Maya on the right. */
     private fun renderLines(light: Boolean) {
         val all = Transcripts.lines()
-        quietWave.show(all.isEmpty() && !light)
         while (lines.childCount > all.size) lines.removeViewAt(lines.childCount - 1)
         while (lines.childCount < all.size) {
             lines.addView(column().apply {

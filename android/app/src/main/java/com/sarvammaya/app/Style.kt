@@ -29,6 +29,7 @@ import kotlin.math.sin
 const val INK = 0xFF13141C.toInt()
 const val BLUE = 0xFF2433E0.toInt()
 const val PALE = 0xFFDDE5FF.toInt()
+const val DEEP = 0xFF1822A8.toInt() // round controls on the table
 const val EDGE = 0xFF6E79FF.toInt() // lit edge of the blue table
 const val DUSK = 0xFF3A1030.toInt() // text on a daytime sky
 const val EVENING_SKY = 0xFFFF9466.toInt()
