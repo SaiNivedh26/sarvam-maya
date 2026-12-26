@@ -1,0 +1,28 @@
+# secrets and per-machine state
+.env
+.env.*
+.pairing_token
+server/data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# downloads, recordings and local copies
+tools/
+backup/
+voice-samples/
+*.wav
+*.log

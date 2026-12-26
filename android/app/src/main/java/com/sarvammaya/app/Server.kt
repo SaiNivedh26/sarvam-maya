@@ -1,0 +1,174 @@
+package com.sarvammaya.app
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/** Lines of the current call. Kept in memory only. */
+object Transcripts {
+    private val finished = mutableListOf<String>()
+    private val partial = linkedMapOf<String, String>()
+
+    fun clear() {
+        finished.clear()
+        partial.clear()
+    }
+
+    fun add(speaker: String, text: String, final: Boolean) {
+        if (final) {
+            partial.remove(speaker)
+            finished.add("$speaker: $text")
+        } else {
+            partial[speaker] = text
+        }
+    }
+
+    fun text(): String =
+        (finished + partial.map { "${it.key}: ${it.value} …" }).joinToString("\n\n")
+}
+
+/** Lines the owner can tap. Only the server's own numbered suggestions can be spoken. */
+object Suggestions {
+    var id = 0
+    var items = listOf<String>()
+
+    fun clear() {
+        items = emptyList()
+    }
+}
+
+/** The WebSocket to our own server, which holds all the keys. */
+object Server {
+    var status = "Not connected"
+        private set
+
+    val http = OkHttpClient.Builder()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS) // voice cloning is slow
+        .build()
+    private val main = Handler(Looper.getMainLooper())
+    private var socket: WebSocket? = null
+
+    private fun prefs(context: Context) = context.getSharedPreferences("server", Context.MODE_PRIVATE)
+
+    fun url(context: Context): String = prefs(context).getString("url", "") ?: ""
+
+    /** An authorised request to our server. */
+    fun request(context: Context, path: String): Request.Builder = Request.Builder()
+        .url((url(context).ifEmpty { "http://not-paired.invalid" }) + path)
+        .header("Authorization", "Bearer ${prefs(context).getString("token", "")}")
+
+    fun save(context: Context, url: String, token: String) {
+        val editor = prefs(context).edit().putString("url", url.trimEnd('/'))
+        if (token.isNotEmpty()) editor.putString("token", token)
+        editor.apply()
+        socket?.cancel()
+        socket = null
+        connect(context)
+    }
+
+    fun send(type: String, vararg fields: Pair<String, Any>) {
+        val message = JSONObject().put("type", type)
+        fields.forEach { message.put(it.first, it.second) }
+        socket?.send(message.toString())
+    }
+
+    fun speak(index: Int) {
+        socket?.send(JSONObject().put("type", "speak").put("id", Suggestions.id).put("index", index).toString())
+    }
+
+    fun stopAi() {
+        socket?.send(JSONObject().put("type", "stop").toString())
+    }
+
+    fun profile(context: Context, key: String): String = prefs(context).getString(key, "") ?: ""
+
+    fun saveProfile(context: Context, relationship: String, interests: String, style: String) {
+        prefs(context).edit().putString("relationship", relationship).putString("interests", interests)
+            .putString("style", style).apply()
+        sendProfile(context)
+    }
+
+    private fun sendProfile(context: Context) {
+        socket?.send(
+            JSONObject().put("type", "profile")
+                .put("relationship", profile(context, "relationship"))
+                .put("interests", profile(context, "interests"))
+                .put("style", profile(context, "style")).toString()
+        )
+    }
+
+    fun connect(context: Context) {
+        val app = context.applicationContext
+        val url = url(app)
+        if (socket != null || url.isEmpty()) return
+        val request = try {
+            Request.Builder()
+                .url("$url/app")
+                .header("Authorization", "Bearer ${prefs(app).getString("token", "")}")
+                .build()
+        } catch (e: IllegalArgumentException) {
+            update("Bad server address")
+            return
+        }
+        update("Connecting…")
+        socket = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) = ui(webSocket) {
+                // the server replays the current call, so start clean
+                Transcripts.clear()
+                Suggestions.clear()
+                sendProfile(app)
+                update("Connected")
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) = ui(webSocket) {
+                val msg = JSONObject(text)
+                if (msg.getString("type") == "transcript") {
+                    Transcripts.add(msg.getString("speaker"), msg.getString("text"), msg.getBoolean("final"))
+                    Calls.changed()
+                } else if (msg.getString("type") == "suggestions") {
+                    val items = msg.getJSONArray("items")
+                    Suggestions.id = msg.getInt("id")
+                    Suggestions.items = List(items.length()) { items.getString(it) }
+                    Calls.changed()
+                } else if (msg.getString("type") == "maya") {
+                    Join.onServer(msg.getString("state"))
+                } else {
+                    update(msg.getString("text"))
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
+                lost(webSocket, "Server refused the connection ($code)")
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
+                lost(webSocket, "Server unreachable")
+
+            private fun lost(webSocket: WebSocket, why: String) = ui(webSocket) {
+                socket = null
+                update(why)
+                main.postDelayed({ connect(app) }, 3000)
+            }
+        })
+    }
+
+    private fun ui(from: WebSocket, block: () -> Unit) {
+        main.post { if (from === socket) block() }
+    }
+
+    private fun update(text: String) {
+        status = text
+        Calls.changed()
+    }
+}

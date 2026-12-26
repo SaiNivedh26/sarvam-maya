@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+sarvamai
+twilio
+python-dotenv
+python-multipart
+audioop-lts; python_version >= "3.13"
