@@ -5,13 +5,15 @@ import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.telecom.Call
-import android.telephony.PhoneNumberUtils
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -37,6 +39,11 @@ class MainActivity : Activity() {
     private lateinit var callState: TextView
     private lateinit var number: TextView
     private lateinit var header: FrameLayout
+    private lateinit var sky: LinearLayout
+    private lateinit var lastTime: TextView
+    private lateinit var cardList: LinearLayout
+    private lateinit var cardScroll: ScrollView
+    private var shownCards: List<Card>? = null
     private lateinit var fullScene: View
     private lateinit var dayScene: View
     private lateinit var nightScene: View
@@ -119,23 +126,26 @@ class MainActivity : Activity() {
                 addView(label("Sarvam\nMaya", 42f, DUSK, 700, wide = true).apply { setLineSpacing(0f, 0.85f) }, box(top = 14))
             })
         }
-        roleRow = row(
-            View(this).apply {
-                setBackgroundColor(EDGE)
-                layoutParams = box(dp(1), dp(64))
-            },
-            tile("Make Maya my phone app", R.drawable.ic_call) {
+        roleRow = column().apply {
+            addView(View(this@MainActivity).apply { setBackgroundColor(EDGE) }, box(height = dp(1)))
+            addView(tile("Make Maya my phone app", R.drawable.ic_call) {
                 startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
-            }.apply { layoutParams = box() },
-        )
-        val table = row().apply {
+            })
+        }
+        val table = column().apply {
             setBackgroundColor(BLUE)
-            isBaselineAligned = false
-            gravity = Gravity.TOP
-            addView(tile("My voice", R.drawable.ic_mic) {
-                startActivity(Intent(this@MainActivity, VoiceActivity::class.java))
-            }, box(0, weight = 1f))
-            addView(roleRow, box(0, weight = 1.35f))
+            addView(row().apply {
+                isBaselineAligned = false
+                gravity = Gravity.TOP
+                addView(tile("My voice", R.drawable.ic_mic) {
+                    startActivity(Intent(this@MainActivity, VoiceActivity::class.java))
+                }, box(0, weight = 1f))
+                addView(View(this@MainActivity).apply { setBackgroundColor(EDGE) }, box(dp(1), FILL))
+                addView(tile("People", R.drawable.ic_people) {
+                    startActivity(Intent(this@MainActivity, PeopleActivity::class.java))
+                }, box(0, weight = 1f))
+            })
+            addView(roleRow)
         }
 
         val sentence = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -257,6 +267,10 @@ class MainActivity : Activity() {
         stopAi = round("Stop AI") { Join.stopAi() }
         hangUp = round("Hang up") { Calls.hangUp() }
 
+        lastTime = label("", 16f, WHITE)
+        cardList = column()
+        cardScroll = ScrollView(this).apply { addView(cardList) }
+
         fullScene = Scene(this, R.drawable.scene_on_call, NIGHT_SKY)
         dayScene = Scene(this, R.drawable.scene_maya, DAY_SKY)
         nightScene = Scene(this, R.drawable.scene_talk, NIGHT_SKY)
@@ -264,11 +278,13 @@ class MainActivity : Activity() {
             addView(fullScene, FrameLayout.LayoutParams(FILL, FILL))
             addView(dayScene, FrameLayout.LayoutParams(FILL, WRAP))
             addView(nightScene, FrameLayout.LayoutParams(FILL, WRAP))
-            addView(column().apply {
+            sky = column().apply {
                 setPadding(dp(22), dp(20), dp(22), 0)
                 addView(topRow(callState))
                 addView(number, box(height = dp(44), top = 2))
-            })
+                addView(lastTime)
+            }
+            addView(sky)
         }
         val side = { v: LinearLayout.LayoutParams -> v.apply { marginStart = dp(20); marginEnd = dp(20) } }
         chat = column().apply {
@@ -305,6 +321,10 @@ class MainActivity : Activity() {
         shownFull = full
         chat.show(!full)
         tableEdge.show(!full)
+        // the cards lie on the drawing until the chat needs the room; then two show at a time
+        (cardScroll.parent as? ViewGroup)?.removeView(cardScroll)
+        if (full) sky.addView(cardScroll, box(height = 0, weight = 1f, top = 14))
+        else chat.addView(cardScroll, 0, box().apply { marginStart = dp(20); marginEnd = dp(20) })
         header.layoutParams = if (full) box(height = 0, weight = 1f) else box()
     }
 
@@ -336,7 +356,7 @@ class MainActivity : Activity() {
         roleRow.show(!roles.isRoleHeld(RoleManager.ROLE_DIALER))
         if (!inCall) return
 
-        val shown = Calls.number().let { PhoneNumberUtils.formatNumber(it, "IN") ?: it }
+        val shown = Calls.number().let { People.nameOf(this, it) }
         if (isRinging) {
             ringingNumber.text = shown
             return
@@ -348,12 +368,13 @@ class MainActivity : Activity() {
         val ink = if (light) DUSK else WHITE
         callState.text = stateName(state)
         number.text = shown
-        listOf(callState, number, mayaNote, chips.last()).forEach { it.setTextColor(ink) }
+        listOf(callState, number, lastTime, mayaNote, chips.last()).forEach { it.setTextColor(ink) }
 
         val on = Join.step == Join.Step.ON
         val full = !on && Transcripts.lines().isEmpty() && Suggestions.items.isEmpty()
         showScene(full)
         fullScene.show(full)
+        renderCards()
         dayScene.show(light)
         nightScene.show(!full && !light)
         chat.setBackgroundColor(if (light) CREAM else LAND)
@@ -394,6 +415,43 @@ class MainActivity : Activity() {
             }
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** What the owner can say to this person. Shown only once the call was answered. */
+    private fun renderCards() {
+        val friend = People.find(this, CallService.instance?.talkingTo)
+        val before = friend?.memories?.lastOrNull()?.feeling.orEmpty()
+        lastTime.text = if (Suggestions.feeling.isNotEmpty()) "Seems ${Suggestions.feeling} now" else listOf(
+            lastCallText(friend?.lastCall ?: 0, System.currentTimeMillis()), if (before.isEmpty()) "" else "seemed $before",
+        ).filter { it.isNotEmpty() }.joinToString("  ·  ")
+        lastTime.show(lastTime.text.isNotEmpty())
+        val cards = friend?.cards.orEmpty()
+        cardScroll.show(cards.isNotEmpty())
+        if (cardScroll.parent === chat) {
+            val height = if (cards.size > 2) dp(124) else WRAP
+            if (cardScroll.layoutParams.height != height) cardScroll.layoutParams = cardScroll.layoutParams.apply { this.height = height }
+        }
+        if (shownCards == cards) return
+        shownCards = cards
+        cardList.removeAllViews()
+        cards.forEach { card ->
+            cardList.addView(CheckBox(this).apply {
+                text = cardText(card)
+                textSize = 18f
+                anek(500)
+                setTextColor(INK)
+                buttonTintList = ColorStateList.valueOf(BLUE)
+                background = rounded(WHITE, dp(14).toFloat())
+                minHeight = dp(54)
+                setPadding(dp(6), dp(8), dp(14), dp(8))
+                isChecked = card.id in People.ticked
+                alpha = if (isChecked) 0.5f else 1f
+                setOnCheckedChangeListener { _, done ->
+                    if (done) People.ticked += card.id else People.ticked -= card.id
+                    alpha = if (done) 0.5f else 1f
+                }
+            }, box().apply { bottomMargin = dp(8) })
+        }
     }
 
     /** Chat bubbles: the other person on the left, the owner and Maya on the right. */
