@@ -37,6 +37,13 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
+        <!-- not shown over the lock screen: they hold private notes -->
+        <activity
+            android:name=".NoteActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".CallService"
             android:exported="true"
