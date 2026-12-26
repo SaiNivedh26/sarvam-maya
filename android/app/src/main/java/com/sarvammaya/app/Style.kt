@@ -13,13 +13,18 @@ import android.text.Spanned
 import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsetsController
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 
-/** Colours, type and controls shared by both screens. */
+/** Colours, type and controls shared by the screens. */
 const val INK = 0xFF13141C.toInt()
 const val BLUE = 0xFF2433E0.toInt()
 const val CREAM = 0xFFFFF4DC.toInt()
@@ -154,22 +159,69 @@ fun View.enable(on: Boolean) {
 
 fun Context.fieldBox() = rounded(WHITE, dp(14).toFloat()).apply { setStroke(dp(1), LINE) }
 
-/** A text field in a box with its label above it, added to this column. */
-fun LinearLayout.field(name: String, example: String, value: String, type: Int): EditText {
-    val input = EditText(context).apply {
-        id = View.generateViewId()
-        isSaveEnabled = false // values come from the saved settings
-        inputType = type
-        hint = example
-        textSize = 17f
-        setTextColor(INK)
-        setHintTextColor(GREY)
-        anek(400) // after inputType, which can swap the typeface
-        minHeight = context.dp(54)
-        setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(12))
-        background = context.fieldBox()
-        setText(value)
+/** A drop-down list in the same box as the text fields. */
+fun Context.picker(options: List<String>) = Spinner(this).apply {
+    id = View.generateViewId()
+    adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_dropdown_item, options) {
+        override fun getView(position: Int, old: View?, parent: ViewGroup) = super.getView(position, old, parent).styled()
+        override fun getDropDownView(position: Int, old: View?, parent: ViewGroup) =
+            super.getDropDownView(position, old, parent).styled()
+
+        private fun View.styled() = apply {
+            (this as TextView).anek(400)
+            textSize = 17f
+            setTextColor(INK)
+        }
     }
+    // our own outline replaces the default background, so draw its arrow too
+    background = LayerDrawable(arrayOf(fieldBox(), icon(R.drawable.ic_down, INK))).apply {
+        setLayerSize(1, dp(20), dp(20))
+        setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+        setLayerInsetEnd(1, dp(14))
+    }
+}
+
+/** A bare icon that can be tapped. [name] is read aloud. */
+fun Context.iconButton(id: Int, color: Int, name: String, onClick: () -> Unit) = ImageButton(this).apply {
+    setImageDrawable(icon(id, color))
+    contentDescription = name
+    background = RippleDrawable(ColorStateList.valueOf(LINE and 0x55FFFFFF), null, null)
+    setOnClickListener { onClick() }
+}
+
+/** A drawing with a back arrow and a title on its sky. */
+fun Activity.titled(drawing: Int, sky: Int, title: TextView) = FrameLayout(this).apply {
+    addView(Scene(this@titled, drawing, sky), FrameLayout.LayoutParams(FILL, WRAP))
+    addView(row().apply {
+        setPadding(dp(8), dp(10), dp(20), 0)
+        addView(iconButton(R.drawable.ic_back, DUSK, "Back") { finish() }, box(dp(48), dp(48)))
+        addView(title, box(0, weight = 1f))
+    }, FrameLayout.LayoutParams(FILL, WRAP))
+}
+
+/** A text field in a box. */
+fun Context.input(example: String, value: String, type: Int) = EditText(this).apply {
+    id = View.generateViewId()
+    isSaveEnabled = false // values come from the saved settings
+    inputType = type
+    hint = example
+    textSize = 17f
+    setTextColor(INK)
+    setHintTextColor(GREY)
+    anek(400) // after inputType, which can swap the typeface
+    minHeight = dp(54)
+    setPadding(dp(16), dp(12), dp(16), dp(12))
+    background = fieldBox()
+    setText(value)
+}
+
+fun View.show(on: Boolean) {
+    visibility = if (on) View.VISIBLE else View.GONE
+}
+
+/** A text field with its label above it, added to this column. */
+fun LinearLayout.field(name: String, example: String, value: String, type: Int): EditText {
+    val input = context.input(example, value, type)
     addView(context.label(name, 15f, INK, 600).apply { labelFor = input.id }, context.box(top = 18))
     addView(input, context.box(top = 7))
     return input

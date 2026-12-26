@@ -65,6 +65,15 @@ object Server {
         .url((url(context).ifEmpty { "http://not-paired.invalid" }) + path)
         .header("Authorization", "Bearer ${prefs(context).getString("token", "")}")
 
+    /** The body of a reply. Throws IllegalStateException with the server's own words if it refused. */
+    fun fetch(request: Request): ByteArray = http.newCall(request).execute().use { res ->
+        val body = res.body!!.bytes()
+        check(res.isSuccessful) {
+            runCatching { JSONObject(String(body)).getString("detail") }.getOrDefault("Server error ${res.code}")
+        }
+        body
+    }
+
     fun save(context: Context, url: String, token: String) {
         val editor = prefs(context).edit().putString("url", url.trimEnd('/'))
         if (token.isNotEmpty()) editor.putString("token", token)

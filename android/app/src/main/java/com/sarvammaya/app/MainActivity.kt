@@ -436,10 +436,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun View.show(on: Boolean) {
-        visibility = if (on) View.VISIBLE else View.GONE
-    }
-
     private fun stateName(state: Int) = when (state) {
         Call.STATE_RINGING -> "Incoming"
         Call.STATE_ACTIVE -> "On call"
