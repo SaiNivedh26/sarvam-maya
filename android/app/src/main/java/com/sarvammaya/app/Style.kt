@@ -28,11 +28,12 @@ import kotlin.math.sin
 /** Colours, type and controls shared by both screens. */
 const val INK = 0xFF13141C.toInt()
 const val BLUE = 0xFF2433E0.toInt()
-const val PALE = 0xFFDDE5FF.toInt()
+const val CREAM = 0xFFFFF4DC.toInt()
 const val DEEP = 0xFF1822A8.toInt() // round controls on the table
 const val EDGE = 0xFF6E79FF.toInt() // lit edge of the blue table
 const val DUSK = 0xFF3A1030.toInt() // text on a daytime sky
 const val EVENING_SKY = 0xFFFF9466.toInt()
+const val DAY_SKY = 0xFF9CCBFF.toInt()
 const val NIGHT_SKY = 0xFF35206B.toInt()
 const val GREY = 0xFF5B5E6E.toInt()
 const val DIM = 0xFF30323F.toInt() // round controls on the dark screen

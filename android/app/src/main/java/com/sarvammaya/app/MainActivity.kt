@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var number: TextView
     private lateinit var header: FrameLayout
     private lateinit var fullScene: View
+    private lateinit var dayScene: View
     private lateinit var chat: LinearLayout
     private lateinit var tableEdge: View
     private lateinit var tableNote: TextView
@@ -256,8 +257,10 @@ class MainActivity : Activity() {
         hangUp = round("Hang up") { Calls.hangUp() }
 
         fullScene = Scene(this, R.drawable.scene_on_call, NIGHT_SKY)
+        dayScene = Scene(this, R.drawable.scene_maya, DAY_SKY)
         header = FrameLayout(this).apply {
             addView(fullScene, FrameLayout.LayoutParams(FILL, FILL))
+            addView(dayScene, FrameLayout.LayoutParams(FILL, WRAP))
             addView(column().apply {
                 setPadding(dp(22), dp(20), dp(22), 0)
                 addView(topRow(callState))
@@ -317,9 +320,9 @@ class MainActivity : Activity() {
         val state = Calls.state()
         val inCall = state != null && state != Call.STATE_DISCONNECTED
         val isRinging = state == Call.STATE_RINGING
-        // the light screen means Maya is talking for the owner
+        // daylight means Maya is talking for the owner
         val light = inCall && !isRinging && Join.step == Join.Step.ON && Join.auto
-        val ground = if (!inCall) EVENING_SKY else if (light) PALE else NIGHT_SKY
+        val ground = if (!inCall) EVENING_SKY else if (light) DAY_SKY else NIGHT_SKY
         root.setBackgroundColor(ground)
         bars(ground, light || !inCall, if (!inCall) WHITE else BLUE, !inCall)
 
@@ -339,7 +342,7 @@ class MainActivity : Activity() {
     }
 
     private fun renderCall(state: Int, shown: String, light: Boolean) {
-        val ink = if (light) INK else WHITE
+        val ink = if (light) DUSK else WHITE
         callState.text = stateName(state)
         number.text = shown
         listOf(callState, number, mayaNote, chips.last()).forEach { it.setTextColor(ink) }
@@ -348,6 +351,8 @@ class MainActivity : Activity() {
         val full = !on && Transcripts.lines().isEmpty() && Suggestions.items.isEmpty()
         showScene(full)
         fullScene.show(full)
+        dayScene.show(light)
+        chat.setBackgroundColor(if (light) CREAM else NIGHT_SKY)
         autoRow.show(light)
         autoNote.text = Join.note
         letMaya.show(on && !light)
