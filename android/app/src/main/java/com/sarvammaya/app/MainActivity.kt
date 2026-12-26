@@ -29,7 +29,6 @@ class MainActivity : Activity() {
     // home
     private lateinit var address: EditText
     private lateinit var roleRow: View
-    private lateinit var serverState: TextView
 
     // ringing
     private lateinit var ringingNumber: TextView
@@ -105,64 +104,79 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Laid out like the phone's own settings: a title, then groups of plain rows. */
     private fun homeScreen(): View {
-        roleRow = group(
-            settingsRow("Make Maya my phone app") {
-                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
-            },
-            rule(),
-        )
-        val sentence = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        val preferences = group()
-        val relationship = preferences.field(
-            "Who are you usually calling?", "e.g. my mother", Server.profile(this, "relationship"), sentence,
-        )
-        val interests = preferences.field(
-            "Your interests", "e.g. cricket, gardening", Server.profile(this, "interests"), sentence,
-        )
-        val style = preferences.field(
-            "How you talk", "A few lines you’d really say", Server.profile(this, "style"),
-            sentence or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-        ).apply { minLines = 2 }
-        preferences.addView(settingsAction("Save preferences") {
-            Server.saveProfile(
-                this, relationship.text.toString().trim(),
-                interests.text.toString().trim(), style.text.toString().trim(),
-            )
-        })
-
-        val pairing = group()
-        address = pairing.field(
-            "Server address", "https://…", Server.url(this),
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-        )
-        val token = pairing.field(
-            "Pairing token", "Paste the token", "",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        )
-        pairing.addView(settingsAction("Connect") {
-            Server.save(this, address.text.toString().trim(), token.text.toString().trim())
-        })
-        serverState = label("", 16f, GREY, 400).apply { gravity = Gravity.END }
-
-        val inset = { v: LinearLayout.LayoutParams -> v.apply { marginStart = dp(18); marginEnd = dp(18) } }
-        val page = column().apply {
-            setPadding(dp(14), dp(40), dp(14), dp(36))
-            addView(label("Sarvam Maya", 34f, INK, 600), inset(box()))
-            addView(label("No call", 17f, GREY, 400), inset(box(top = 4)))
-            addView(group(
-                roleRow,
-                settingsRow("My voice") { startActivity(Intent(this@MainActivity, VoiceActivity::class.java)) },
-            ), box(top = 24))
-            addView(label("Preferences", 16f, INK, 600), inset(box(top = 30)))
-            addView(preferences, box(top = 10))
-            addView(row(label("Server", 16f, INK, 600)).apply {
-                addView(serverState, box(0, weight = 1f).apply { marginStart = dp(12) })
-            }, inset(box(top = 30)))
-            addView(pairing, box(top = 10))
+        val header = FrameLayout(this).apply {
+            addView(Scene(this@MainActivity, R.drawable.scene_home, EVENING_SKY), FrameLayout.LayoutParams(FILL, WRAP))
+            addView(column().apply {
+                setPadding(dp(22), dp(22), dp(22), 0)
+                addView(topRow(label("No call", 16f, DUSK), DUSK))
+                addView(label("Sarvam\nMaya", 42f, DUSK, 700, wide = true).apply { setLineSpacing(0f, 0.85f) }, box(top = 14))
+            })
         }
-        return ScrollView(this).apply { addView(page) }
+        roleRow = row(
+            View(this).apply {
+                setBackgroundColor(EDGE)
+                layoutParams = box(dp(1), dp(64))
+            },
+            tile("Make Maya my phone app", R.drawable.ic_call) {
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
+            }.apply { layoutParams = box() },
+        )
+        val table = row().apply {
+            setBackgroundColor(BLUE)
+            isBaselineAligned = false
+            gravity = Gravity.TOP
+            addView(tile("My voice", R.drawable.ic_mic) {
+                startActivity(Intent(this@MainActivity, VoiceActivity::class.java))
+            }, box(0, weight = 1f))
+            addView(roleRow, box(0, weight = 1.35f))
+        }
+
+        val sentence = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        val form = column().apply {
+            setPadding(dp(22), dp(30), dp(22), dp(34))
+            addView(label("Preferences", 24f, INK, 700, wide = true))
+            val relationship = field(
+                "Who are you usually calling?", "e.g. my mother", Server.profile(this@MainActivity, "relationship"), sentence,
+            )
+            val interests = field(
+                "Your interests", "e.g. cricket, gardening", Server.profile(this@MainActivity, "interests"), sentence,
+            )
+            val style = field(
+                "How you talk", "A few lines you’d really say", Server.profile(this@MainActivity, "style"),
+                sentence or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            ).apply {
+                minLines = 2
+                gravity = Gravity.TOP
+            }
+            addView(pill("Save preferences", BLUE, WHITE) {
+                Server.saveProfile(
+                    this@MainActivity, relationship.text.toString().trim(),
+                    interests.text.toString().trim(), style.text.toString().trim(),
+                )
+            }, box(top = 18))
+
+            addView(label("Server", 24f, INK, 700, wide = true), box(top = 36))
+            address = field(
+                "Server address", "https://…", Server.url(this@MainActivity),
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            )
+            val token = field(
+                "Pairing token", "Paste the token", "",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            )
+            addView(pill("Connect", INK, WHITE) {
+                Server.save(this@MainActivity, address.text.toString().trim(), token.text.toString().trim())
+            }, box(top = 18))
+        }
+        return ScrollView(this).apply {
+            setBackgroundColor(WHITE)
+            addView(column().apply {
+                addView(header)
+                addView(table)
+                addView(form)
+            })
+        }
     }
 
     private fun ringingScreen(): View {
@@ -259,11 +273,8 @@ class MainActivity : Activity() {
     }
 
     /** A line with [start] on the left and the server's state on the right. */
-    private fun topRow(start: View): LinearLayout {
-        val chip = label("", 14f, WHITE).apply {
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = rounded(CHIP, dp(16).toFloat())
-        }
+    private fun topRow(start: View, color: Int = WHITE): LinearLayout {
+        val chip = label("", 16f, color).apply { gravity = Gravity.END }
         chips += chip
         return row(start).apply {
             addView(FrameLayout(this@MainActivity).apply {
@@ -278,14 +289,13 @@ class MainActivity : Activity() {
         val isRinging = state == Call.STATE_RINGING
         // the light screen means Maya is talking for the owner
         val light = inCall && !isRinging && Join.step == Join.Step.ON && Join.auto
-        val ground = if (!inCall) GROUND else if (light) PALE else INK
+        val ground = if (!inCall) EVENING_SKY else if (light) PALE else INK
         root.setBackgroundColor(ground)
-        bars(ground, light || !inCall)
+        bars(ground, light || !inCall, if (inCall) ground else WHITE)
 
         home.show(!inCall)
         ringing.show(isRinging)
         talking.show(inCall && !isRinging)
-        serverState.text = Server.status
         chips.forEach { it.text = "Server: ${Server.status}" }
         roleRow.show(!roles.isRoleHeld(RoleManager.ROLE_DIALER))
         if (!inCall) return
@@ -303,7 +313,6 @@ class MainActivity : Activity() {
         callState.text = stateName(state)
         number.text = shown
         listOf(callState, number, mayaNote, chips.last()).forEach { it.setTextColor(ink) }
-        chips.last().background = rounded(if (light) WHITE else CHIP, dp(16).toFloat())
 
         val on = Join.step == Join.Step.ON
         wave.show(light)
@@ -400,7 +409,6 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val CHIP = 0x24FFFFFF // see-through white
         const val ANSWER = "com.sarvammaya.app.ANSWER"
         const val HANG_UP = "com.sarvammaya.app.HANG_UP"
     }

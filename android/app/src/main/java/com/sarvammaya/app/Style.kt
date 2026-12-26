@@ -5,10 +5,8 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.SpannableString
@@ -31,8 +29,9 @@ import kotlin.math.sin
 const val INK = 0xFF13141C.toInt()
 const val BLUE = 0xFF2433E0.toInt()
 const val PALE = 0xFFDDE5FF.toInt()
-const val GROUND = 0xFFF2F2EF.toInt() // behind the settings groups
-const val RULE = 0xFFE4E4E0.toInt()
+const val EDGE = 0xFF6E79FF.toInt() // lit edge of the blue table
+const val DUSK = 0xFF3A1030.toInt() // text on a daytime sky
+const val EVENING_SKY = 0xFFFF9466.toInt()
 const val GREY = 0xFF5B5E6E.toInt()
 const val DIM = 0xFF30323F.toInt() // round controls on the dark screen
 const val BUBBLE = 0xFF282A36.toInt()
@@ -93,7 +92,7 @@ private fun Context.plainButton(label: String, onClick: () -> Unit) = Button(thi
 /** A wide button, with an optional icon beside its label. */
 fun Context.pill(
     label: String, background: Int, color: Int, icon: Int = 0,
-    radius: Int = 28, onClick: () -> Unit,
+    radius: Int = 12, onClick: () -> Unit,
 ) = plainButton(label, onClick).apply {
     textSize = 17f
     anek(600)
@@ -107,6 +106,17 @@ fun Context.pill(
         text = SpannableString("i   $label").apply {
             setSpan(ImageSpan(icon(icon, color, 22), ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+    }
+}
+
+/** A blue button on the table, with its icon above the label. */
+fun Context.tile(label: String, icon: Int, onClick: () -> Unit) = pill("", BLUE, WHITE, radius = 0, onClick = onClick).apply {
+    textSize = 20f
+    gravity = Gravity.START or Gravity.TOP
+    setPadding(dp(20), dp(14), dp(12), dp(20))
+    contentDescription = label
+    text = SpannableString("i\n$label").apply {
+        setSpan(ImageSpan(icon(icon, WHITE, 28), ImageSpan.ALIGN_BOTTOM), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 }
 
@@ -147,61 +157,24 @@ fun View.enable(on: Boolean) {
 
 fun Context.fieldBox() = rounded(WHITE, dp(14).toFloat()).apply { setStroke(dp(1), LINE) }
 
-/** A white block of settings rows. */
-fun Context.group(vararg rows: View) = column().apply {
-    background = rounded(WHITE, dp(16).toFloat())
-    clipToOutline = true // keeps a pressed row inside the rounded corners
-    rows.forEach { addView(it, it.layoutParams ?: box()) }
-}
-
-/** The thin line between two rows. */
-fun Context.rule() = View(this).apply {
-    background = InsetDrawable(ColorDrawable(RULE), dp(18), 0, dp(18), 0)
-    minimumHeight = max(1, dp(1))
-    layoutParams = box(height = max(1, dp(1)))
-}
-
-fun Context.settingsAction(label: String, color: Int = BLUE, weight: Int = 600, onClick: () -> Unit) =
-    plainButton(label, onClick).apply {
-        textSize = 18f
-        anek(weight)
-        setTextColor(color)
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-        minHeight = dp(60)
-        setPadding(dp(18), dp(8), dp(18), dp(8))
-        background = RippleDrawable(ColorStateList.valueOf(LINE and 0x33FFFFFF), null, ColorDrawable(WHITE))
-    }
-
-/** A row that opens something else. */
-fun Context.settingsRow(label: String, onClick: () -> Unit) = settingsAction(label, INK, 400, onClick).apply {
-    setCompoundDrawables(null, null, icon(R.drawable.ic_next, GREY, 20), null)
-}
-
-/** A text field under its label, followed by a line, added to this group. */
+/** A text field in a box with its label above it, added to this column. */
 fun LinearLayout.field(name: String, example: String, value: String, type: Int): EditText {
-    val side = context.dp(18)
     val input = EditText(context).apply {
         id = View.generateViewId()
         isSaveEnabled = false // values come from the saved settings
         inputType = type
         hint = example
-        textSize = 18f
+        textSize = 17f
         setTextColor(INK)
         setHintTextColor(GREY)
         anek(400) // after inputType, which can swap the typeface
-        background = null
-        minHeight = context.dp(48)
-        gravity = Gravity.TOP
-        setPadding(side, context.dp(4), side, context.dp(12))
+        minHeight = context.dp(54)
+        setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(12))
+        background = context.fieldBox()
         setText(value)
     }
-    addView(context.label(name, 15f, GREY, 400).apply {
-        labelFor = input.id
-        setPadding(side, context.dp(12), side, 0)
-        setOnClickListener { input.requestFocus() }
-    }, context.box())
-    addView(input, context.box())
-    addView(context.rule())
+    addView(context.label(name, 15f, INK, 600).apply { labelFor = input.id }, context.box(top = 18))
+    addView(input, context.box(top = 7))
     return input
 }
 
@@ -214,6 +187,28 @@ fun Activity.bars(top: Int, topLight: Boolean, bottom: Int = top, bottomLight: B
     window.insetsController?.setSystemBarsAppearance(
         (if (topLight) status else 0) or (if (bottomLight) navigation else 0), status or navigation,
     )
+}
+
+/** A drawing as wide as the screen. Spare height above it is filled with the colour of its sky. */
+class Scene(context: Context, drawing: Int, private val sky: Int) : View(context) {
+    private val art = context.getDrawable(drawing)!!
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun tall(width: Int) = width * art.intrinsicHeight / art.intrinsicWidth
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        setMeasuredDimension(width, resolveSize(tall(width), heightSpec))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawColor(sky)
+        art.setBounds(0, height - tall(width), width, height)
+        art.draw(canvas)
+    }
 }
 
 /** Rounded voice bars. The shape is fixed: decoration, not a live sound level. */
