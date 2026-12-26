@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import time
+from datetime import date
 
 from sarvamai import AsyncSarvamAI
 from sarvamai.types.flush_signal import FlushSignal
@@ -23,6 +24,10 @@ log = logging.getLogger("maya.ai")
 PROFILE = config.DATA_DIR / "profile.json"
 LULL = 0.6  # extra quiet after their last line before suggesting
 AUTO_LULL = 0.4  # shorter when Maya answers by herself
+# How they seem, and how fast to answer them. The cloned voice has no emotion setting, only pace.
+FEELINGS = {"happy": 1.05, "excited": 1.1, "calm": 1.0, "loving": 0.97, "lonely": 0.92, "tired": 0.95, "worried": 0.94,
+            "sad": 0.9, "upset": 0.94}
+person: dict = {}  # who is on this call and what the owner remembers of them, sent by the app; memory only
 MODEL = "gemma4"  # the most phone-like of the fast models compared
 
 STYLE = """You are me, on a live phone call with someone I know well.
@@ -35,14 +40,30 @@ Rules:
 - No formal, written or assistant-like phrases.
 - The words are read aloud, so punctuate for feeling: use ? ! commas and ... and open with a
   natural sound like Oh, Hmm or Haha when it fits. Don't overdo it.
-- Never invent facts, memories or news about me. Never agree to a plan, date, payment or
+- Never invent facts, memories or news about me beyond what is given below. Never agree to a plan, date, payment or
   promise for me: stall naturally, like "Hmm, let me check and tell you."
 - Do not assume anything from gender or region.
+- Notice how they feel right now and meet it. Sad, lonely, worried, tired or upset: be gentle and
+  warm first, stay with that feeling, no jokes, no quick fixes, no change of subject.
+  Happy or excited: share it, and stay on their news.
+- "What I remember" is from our earlier calls. Bring back one thing only if it is about what they
+  just said, or if the talk has run dry. Most replies need none. Never tack one on with "anyway" or
+  "by the way". If they ask whether I remember, answer from it, and if it isn't there say so honestly. Never list memories, mention notes, or say a planned thing happened unless they said so.
 - Lines marked Heard may come from either of us. Work out who said what from context."""
 
-ONE = "\nReply with only the words I say next: one turn, at most 18 words."
-THREE = ("\nOffer three different things I could say next, each under 14 words."
-         "\nReply with only a JSON array of three strings.")
+FEEL = f"\nStart with one line, exactly 'feeling: ' and how they seem now, one of: {', '.join(FEELINGS)}. Then a new line."
+ONE = FEEL + "\nAfter that, write only the words I say next: one turn, at most 18 words."
+THREE = (FEEL + "\nThen offer three different things I could say next, each under 14 words."
+         "\nWrite them as a JSON array of three strings and nothing else.")
+
+
+def split_feeling(reply: str) -> tuple[str, str]:
+    """How they seem, if the model said so, and the rest of its reply."""
+    found = re.match(r"\s*feeling\s*:\s*(\w+)[ .]*(?:\n|$)", reply or "", re.I)
+    if not found:
+        return "", reply or ""
+    feeling = found[1].lower()
+    return feeling if feeling in FEELINGS else "", reply[found.end():]
 
 
 def clean_line(reply: str) -> str:
@@ -89,6 +110,37 @@ def save_profile(relationship: str, interests: str, style: str = "") -> None:
                                    "style": style[:600]}), encoding="utf-8")
 
 
+def set_person(msg: dict) -> None:
+    """Remember who the call is with, until the call ends."""
+    def text(value, limit):
+        return " ".join(str(value or "").split())[:limit]
+
+    def items(key):
+        value = msg.get(key)
+        return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+    person.clear()
+    person.update(
+        name=text(msg.get("name"), 60), relationship=text(msg.get("relationship"), 80),
+        memories=[f"{text(m.get('date'), 10)}: {text(m.get('summary'), 300)}"
+                  + (f" They seemed {m['feeling']}." if m.get("feeling") in FEELINGS else "")
+                  for m in items("memories")[-6:]],
+        cards=[f"{'Ask' if c.get('kind') == 'ask' else 'Tell'}: {text(c.get('line'), 160)}" for c in items("cards")[:5]])
+
+
+def build_context(profile: dict, lines: list[str]) -> str:
+    who = person.get("relationship") or profile.get("relationship") or "not said"
+    if person.get("name"):
+        who = f"{person['name']}, {who}"
+    return (f"Today: {date.today():%A} {date.today()}\n"
+            f"Who I'm talking to: {who}\n"
+            f"My interests (use only if it fits): {profile.get('interests') or 'not said'}\n"
+            f"Examples of how I talk: {profile.get('style') or 'none given'}\n\n"
+            "What I remember from earlier calls, oldest first:\n" + ("\n".join(person.get("memories", [])) or "Nothing saved.")
+            + "\n\nWhat I wanted to ask or tell them this time:\n" + ("\n".join(person.get("cards", [])) or "Nothing noted.")
+            + "\n\nThe call so far:\n" + ("\n".join(lines[-12:]) or "Nothing yet. Give openers."))
+
+
 class Assistant:
     def __init__(self, publish, twilio_send, stream_sid: str, mixed: bool = False):
         # mixed: one stream carries both people, so a line may be from either side
@@ -100,6 +152,7 @@ class Assistant:
         self.set_id = 0
         self.speaking = False
         self.auto = False
+        self.feeling = ""
         self._tts = self._tts_cm = None
         self._speak_task = self._suggest_task = None
         self._tts_lock = asyncio.Lock()
@@ -128,11 +181,7 @@ class Assistant:
             await asyncio.sleep(0.1)
         if auto and not self.lines:
             return  # let them speak first
-        p = load_profile()
-        context = (f"Who I'm talking to: {p.get('relationship') or 'not said'}\n"
-                   f"My interests (use only if it fits): {p.get('interests') or 'not said'}\n"
-                   f"Examples of how I talk: {p.get('style') or 'none given'}\n\nThe call so far:\n"
-                   + ("\n".join(self.lines[-12:]) or "Nothing yet. Give openers."))
+        context = build_context(load_profile(), self.lines)
         started = time.monotonic()
         reply, items, set_id = "", [], self.set_id + 1
         try:
@@ -156,6 +205,10 @@ class Assistant:
         except Exception as exc:
             log.error("suggestions failed: %s: %s", type(exc).__name__, str(exc)[:200])
             return
+        feeling, reply = split_feeling(reply)
+        if self.lines and feeling != self.feeling:  # nothing to go by before they speak
+            self.feeling = feeling
+            await self.publish({"type": "feeling", "value": feeling})
         if not auto:
             log.info("%d suggestions done in %.2fs", len(items), time.monotonic() - started)
         elif self.auto and (line := clean_line(reply)):  # still on after the wait
@@ -206,7 +259,8 @@ class Assistant:
                         break
                     await self._tts.configure(VoiceCloningConfigureConnection(data=VoiceCloningConfigureConnectionData(
                         voice_id=self._voice_id, target_language_code=language_of(text),
-                        output_audio_codec="mulaw", speech_sample_rate=8000)))
+                        output_audio_codec="mulaw", speech_sample_rate=8000,
+                        pace=FEELINGS.get(self.feeling, 1.0))))
                     await self._tts.convert(VoiceCloningSendText(data=VoiceCloningSendTextData(text=text)))
                     await self._tts.flush(FlushSignal())
                     while True:

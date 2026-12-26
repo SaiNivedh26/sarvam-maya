@@ -106,6 +106,7 @@ async def voice(mode: str, request: Request):
         raise HTTPException(404)
     await twilio_form(request)
     history.clear()
+    assistant.person.clear()  # a practice call is with nobody the owner saved
     await publish({"type": "status", "text": "Waiting for consent"})
     res = VoiceResponse()
     action = f"{config.public_url()}/consent/{mode}"
@@ -196,6 +197,7 @@ async def media(ws: WebSocket):
     finally:
         if merge:
             maya = None
+            assistant.person.clear()
             await merge.close()
         if helper:
             live = None
@@ -227,6 +229,8 @@ async def app_socket(ws: WebSocket):
             if msg.get("type") == "profile":
                 assistant.save_profile(str(msg.get("relationship", "")), str(msg.get("interests", "")),
                                        str(msg.get("style", "")))
+            elif msg.get("type") == "person":
+                assistant.set_person(msg)
             elif msg.get("type") == "join" and not maya:
                 try:
                     await asyncio.to_thread(merged.place_call)

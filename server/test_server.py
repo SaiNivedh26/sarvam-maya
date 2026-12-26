@@ -209,3 +209,30 @@ def test_notes_limit_and_unknown_card():
     assert len(cards) == 5 and len({c["id"] for c in cards}) == 5
     with pytest.raises(ValueError):
         notes.read_cards('[{"keep": "made-up"}]', [OLD], "2026-12-26")
+
+
+# ----- memory of a person -----
+def test_person_reaches_the_reply_and_is_cleared():
+    import assistant
+
+    with client.websocket_connect("/app", headers={"authorization": f"Bearer {config.pairing_token()}"}) as ws:
+        ws.send_json({"type": "person", "name": "Amma", "relationship": "my mother",
+                      "memories": [{"date": "2026-12-20", "summary": "Her knee hurts.", "feeling": "worried"}, "junk"],
+                      "cards": [{"kind": "ask", "line": "How is your knee?"}]})
+        ws.send_json({"type": "person?"})  # unknown types are ignored
+    context = assistant.build_context({"relationship": "my boss"}, ["Them: Hello"])
+    assert "Amma, my mother" in context and "my boss" not in context
+    assert "2026-12-20: Her knee hurts. They seemed worried." in context
+    assert "Ask: How is your knee?" in context
+    assistant.set_person({"type": "person", "memories": "bad"})
+    assert "Nothing saved." in assistant.build_context({}, [])
+    assistant.person.clear()
+
+
+def test_feeling_is_read_and_never_spoken():
+    import assistant
+
+    assert assistant.split_feeling("feeling: sad\nOh no, Amma.") == ("sad", "Oh no, Amma.")
+    assert assistant.split_feeling("Feeling: furious\nHey") == ("", "Hey")
+    assert assistant.split_feeling("Hey there") == ("", "Hey there")
+    assert assistant.parse_suggestions('feeling: happy\n["Nice!", "Wow"]') == ["Nice!", "Wow"]
