@@ -5,6 +5,7 @@ melody is widened just enough that what comes out moves as much as the owner doe
 What the owner says aloud in the app is kept on this computer and becomes a take once there is enough of it.
 """
 import asyncio
+import audioop
 import io
 import json
 import logging
@@ -98,6 +99,57 @@ def widen(s: parselmouth.Sound, by: float) -> parselmouth.Sound:
     return call(parts, "Get resynthesis (overlap-add)")
 
 
+# ----- her tone, line by line -----
+SPEECH = 16000
+MOOD_MOVES = {"lively": 2.0, "soft": -1.5}  # semitones more or less movement than everyday talk
+
+
+async def spoken(c: AsyncSarvamAI, text: str, voice_id: str, language: str, pace: float) -> bytes:
+    """One line in this voice, whole: 16-bit sound at [SPEECH]. It arrives nearly all at once, so waiting costs little."""
+    made = b"".join([x async for x in c.voice_cloning.convert_stream(
+        text=text, voice_id=voice_id, language_code=language, output_audio_codec="linear16",
+        speech_sample_rate=SPEECH, pace=pace)])
+    made = made[44:] if made[:4] == b"RIFF" else made
+    return made[:len(made) // 2 * 2]
+
+
+def shape(s: parselmouth.Sound, melody: float, pitch: float = 0.0) -> parselmouth.Sound:
+    """The same line with its ups and downs brought to about [melody] semitones, and all of it [pitch] semitones higher.
+
+    It follows the tune the voice already chose, so questions still rise and any language keeps its own shape."""
+    now = moves(s)
+    if not now:
+        return s
+    by = min(max(melody / now, 0.6), 2.2)
+    if abs(by - 1) < 0.05 and not pitch:
+        return s
+    parts = call(s, "To Manipulation", 0.01, 75, 400)
+    tier = call(parts, "Extract pitch tier")
+    points = call(tier, "Get number of points")
+    if not points:
+        return s
+    middle = float(np.median([call(tier, "Get value at index", i + 1) for i in range(points)]))
+    far = melody * 0.75  # one wrong note, made bigger, would squeak
+    call(tier, "Formula", f"{middle}*2^((max(-{far}, min({far}, {by}*12*log2(self/{middle}))) + {pitch})/12)")
+    call([tier, parts], "Replace pitch tier")
+    return call(parts, "Get resynthesis (overlap-add)")
+
+
+def phone(pcm: bytes, melody: float, pitch: float = 0.0) -> bytes:
+    """A line from [spoken], shaped, as the phone line carries it: 8 kHz mu-law."""
+    try:
+        s = parselmouth.Sound(np.frombuffer(pcm, dtype="<i2") / 32768, SPEECH)
+        try:
+            s = shape(s, melody, pitch)
+        except parselmouth.PraatError:  # too short to have a tune
+            pass
+        data = (np.clip(s.resample(8000, 20).values[0], -1, 0.999) * 32767).astype("<i2").tobytes()
+    except Exception as exc:  # a flat line is better than none
+        log.error("shaping failed: %s", type(exc).__name__)
+        data = audioop.ratecv(pcm, 2, 1, SPEECH, 8000, None)[0]
+    return audioop.lin2ulaw(data, 2)
+
+
 # ----- a take, tuned -----
 def client() -> AsyncSarvamAI:
     return AsyncSarvamAI(api_subscription_key=config.SARVAM_API_KEY)
@@ -107,11 +159,8 @@ async def heard_range(c: AsyncSarvamAI, voice_id: str, language: str, pace: floa
     """How far this voice really moves on everyday lines."""
     async def one(text):
         async with few:
-            made = b"".join([x async for x in c.voice_cloning.convert_stream(
-                text=text, voice_id=voice_id, language_code=language, output_audio_codec="linear16",
-                speech_sample_rate=16000, pace=pace)])
-        made = made[44:] if made[:4] == b"RIFF" else made
-        return moves(parselmouth.Sound(np.frombuffer(made[:len(made) // 2 * 2], dtype="<i2") / 32768, 16000))
+            made = await spoken(c, text, voice_id, language, pace)
+        return moves(parselmouth.Sound(np.frombuffer(made, dtype="<i2") / 32768, SPEECH))
     return float(np.mean(await asyncio.gather(*(one(t) for t in LINES.get(language, LINES["en-IN"])))))
 
 

@@ -46,7 +46,8 @@ and replies or suggests what to say next in your own cloned voice.
 - **Say it, don't type it**: speak a correction, and she keeps the way you said it as well as the words.
 - **Would you say this?**: lines that won a blind test wait for your OK before she uses them.
 - **What changed**: how quickly she answers and how lively she sounds, before and after, with every lesson on its own switch.
-- **Listening test**: hear lines two ways without knowing which is new, and pick the one that sounds like you. Her pauses, punctuation and speed follow your ear, in any language and any voice.
+- **Tone and pitch**: choose how much her voice rises and falls and how high it is, and hear each choice straight away. It works on the sound itself, so it fits every language.
+- **Listening test**: hear lines two ways without knowing which is new, and pick the one that sounds like you. Her tone, pitch, pauses, punctuation and speed follow your ear, in any language and any voice.
 - **Where you'd pause**: tap the words you'd pause after, hear it, and she places her pauses the same way.
 - **Native check**: hand the phone to a native speaker, who scores her replies mixed with your real answers without knowing which is which. A language passes with three people at 4 of 5 or more.
 
@@ -92,6 +93,7 @@ The server and the app have separate secret keys. Anyone without one gets an emp
 
 - **Recording clean-up**: long pauses are shortened, sound between words is silenced and background noise is removed before cloning.
 - **Ups and downs**: the melody in your recording is widened a little before cloning, so it isn't flattened on the phone.
+- **Tone that moves**: every line's ups and downs are measured and widened to match everyday talk before it plays, following the tune the voice already chose.
 - **Pauses where you'd breathe**: replies are punctuated for speaking, and a comma or full stop is a pause you can hear.
 - **Overlapping steps**: she starts writing and voicing a reply while the other person is finishing, and drops it if they go on.
 - **Pace**: speech runs at 1.15 times normal speed and shifts slightly with the other person's mood.
@@ -213,7 +215,7 @@ Pair once. When the tunnel address changes, the app finds the new one by itself.
 Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
 
 ```powershell
-.venv\Scripts\python.exe server\publish_app.py 0.7 "What is new"
+.venv\Scripts\python.exe server\publish_app.py 0.8 "What is new"
 ```
 
 ## Use

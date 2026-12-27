@@ -14,6 +14,7 @@ import android.text.InputType
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -129,17 +130,25 @@ class FeedbackActivity : Activity() {
     // ----- all calls -----
     private var changes = emptyList<JSONObject>()
     private var ratings = emptyList<JSONObject>()
+    private var tuning = "" // the language picked under How she sounds
 
-    /** Tuning her pauses and speed by ear, for the mix the owner talks in or any other. */
+    /** Setting how she sounds, for the mix the owner talks in or any other. */
     private fun listening() {
-        val mine = Server.profile(this, "mix").ifEmpty { "English" }
-        heading("Pauses and speed")
-        content.addView(label("Hear lines two ways, pick the one that sounds like you, and tap where you’d pause.", 17f, INK, 400), box(top = 4))
-        content.addView(pill("Take the listening test", BLUE, WHITE) { startActivity(ListenActivity.open(this, mine)) }, box(top = 10))
-        content.addView(pill("Tune another language", CREAM, BLUE) {
-            val others = MIXES.filter { it != mine }
-            AlertDialog.Builder(this).setItems(others.toTypedArray()) { _, i -> startActivity(ListenActivity.open(this, others[i])) }.show()
-        }, box(top = 4))
+        var mix = tuning.ifEmpty { Server.profile(this, "mix").ifEmpty { "English" } }
+        heading("How she sounds")
+        content.addView(label("Set how much her voice moves and how high it is. The listening test tunes her pauses and speed as well.", 17f, INK, 400), box(top = 4))
+        lateinit var which: Button
+        which = pill("Language: $mix", WHITE, BLUE, R.drawable.ic_down) {
+            val all = (listOf(mix) + MIXES).distinct()
+            AlertDialog.Builder(this).setItems(all.toTypedArray()) { _, i ->
+                mix = all[i]
+                tuning = mix
+                which.text = "Language: $mix"
+            }.show()
+        }
+        content.addView(which, box(top = 12))
+        content.addView(pill("Set tone and pitch", BLUE, WHITE) { startActivity(ListenActivity.open(this, mix, tone = true)) }, box(top = 8))
+        content.addView(pill("Take the listening test", WHITE, BLUE) { startActivity(ListenActivity.open(this, mix)) }, box(top = 8))
     }
 
     /** Where a language stands with native speakers: only they can pass it. */

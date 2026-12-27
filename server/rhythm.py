@@ -1,4 +1,4 @@
-"""How Maya breathes: her pauses, how much she punctuates, and her speed, tuned by ear for each mix.
+"""How Maya sounds: her tone, pitch, pauses, punctuation and speed, tuned by ear for each mix.
 
 The owner hears the same line two ways without knowing which is which, and picks one. The other way differs from how
 she talks now in a single thing. It takes over only when it clearly wins, so any language and any voice can be tuned
@@ -25,14 +25,18 @@ import style
 log = logging.getLogger("maya.rhythm")
 router = APIRouter(prefix="/rhythm")
 STORE = config.DATA_DIR / "rhythm.json"
-START = {"marks": "full", "pause": 440, "pace": 1.15}
+# melody: semitones between the low and high end of a line. People talking to friends move 8 to 11. pitch: semitones up or down
+START = {"melody": 10, "pitch": 0, "marks": "full", "pause": 440, "pace": 1.15}
 # the voice itself rarely stops for longer than 440 ms, so there is nothing above it to compare
-STEPS = {"marks": ["light", "full"], "pause": [150, 300, 440], "pace": [0.95, 1.05, 1.15, 1.25]}
+STEPS = {"melody": [6, 8, 10, 12], "pitch": [-2, -1, 0, 1, 2], "marks": ["light", "full"], "pause": [150, 300, 440], "pace": [0.95, 1.05, 1.15, 1.25]}
+AT_ONCE = 3  # things compared in one test, or it gets too long
 PAIRS = 3  # lines for each thing tested
 CLEAR = 2  # how many more of them the other way must win
 MOST_SHOWN = 8
 MARK = re.compile(r"[,.!?।]+(?=\s+\S)")
-SAID = {("marks", 1): "She pauses more often", ("marks", -1): "She pauses less often", ("pause", 1): "Her pauses are longer",
+SAID = {("melody", 1): "Her voice goes up and down more", ("melody", -1): "Her voice is steadier",
+        ("pitch", 1): "Her voice is a little higher", ("pitch", -1): "Her voice is a little lower",
+        ("marks", 1): "She pauses more often", ("marks", -1): "She pauses less often", ("pause", 1): "Her pauses are longer",
         ("pause", -1): "Her pauses are shorter", ("pace", 1): "She talks a little faster", ("pace", -1): "She talks a little slower"}
 
 FULL = """
@@ -125,9 +129,11 @@ def wav(ulaw: bytes) -> bytes:
     return out.getvalue()
 
 
-def trimmed(raw: bytes, text: str, pause: int) -> bytes:
+def trimmed(made: bytes, text: str, mine: dict) -> bytes:
+    """A line from [Voice.say] the way a call would play it with these settings."""
     import delivery
-    tight = delivery.Tight(text, pause)
+    tight = delivery.Tight(text, mine["pause"])
+    raw = delivery.phone(made, mine["melody"], mine["pitch"])
     return tight.feed(raw) + tight.end()
 
 
@@ -143,33 +149,33 @@ class Voice:
 
     async def say(self, text: str, pace: float) -> bytes:
         import assistant
+        import delivery
         async with self.few, asyncio.timeout(25):
-            return b"".join([x async for x in self.client.voice_cloning.convert_stream(
-                text=assistant.speakable(text), voice_id=self.saved["voice_id"], pace=pace,
-                language_code=assistant.voice_language(text, self.mix), output_audio_codec="mulaw", speech_sample_rate=8000)])
+            return await delivery.spoken(self.client, assistant.speakable(text), self.saved["voice_id"],
+                                         assistant.voice_language(text, self.mix), pace)
 
 
 async def pair(voice: Voice, mine: dict, what: str, other, line: str) -> dict | None:
     """One line both ways, or None if nobody could hear a difference."""
     pace = mine["pace"]
-    if what == "pause":
+    if what in ("pause", "melody", "pitch"):  # one reading, so nothing else differs
         raw = await voice.say(line, pace)
-        now, new = trimmed(raw, line, mine["pause"]), trimmed(raw, line, other)
-        if abs(len(now) - len(new)) < 800:  # a tenth of a second
+        now, new = await asyncio.gather(*(asyncio.to_thread(trimmed, raw, line, m) for m in (mine, {**mine, what: other})))
+        if what == "pause" and abs(len(now) - len(new)) < 800:  # a tenth of a second
             return None
     else:
         text = line if what == "pace" else lighter(line) if other == "light" else await fuller(line)
         if what == "marks" and text == line:
             return None
         now, new = await asyncio.gather(voice.say(line, pace), voice.say(text, other if what == "pace" else pace))
-        now, new = trimmed(now, line, mine["pause"]), trimmed(new, text, mine["pause"])
+        now, new = trimmed(now, line, mine), trimmed(new, text, mine)
         if what == "pace":  # no two takes are alike, so make sure the faster one is faster
             for left in (2, 1, 0):
                 if (len(new) / max(1, len(now)) - 1) * (other - pace) < 0 and abs(len(new) / len(now) - 1) > 0.04:
                     break
                 if not left:
                     return None
-                new = trimmed(await voice.say(line, other), line, mine["pause"])
+                new = trimmed(await voice.say(line, other), line, mine)
     return {"what": what, "line": line, "now": wav(now), "new": wav(new)} if now and new else None
 
 
@@ -177,7 +183,7 @@ async def pair(voice: Voice, mine: dict, what: str, other, line: str) -> dict | 
 def status(mix: str):
     import voice_clone
     mine, voice = of(mix), voice_clone.saved(mix)
-    return {"tests": mine["tests"], "shown": len(mine["shown"]), "settled": not any(rival(mine, w) for w in STEPS),
+    return {"melody": mine["melody"], "pitch": mine["pitch"], "tests": mine["tests"], "shown": len(mine["shown"]), "settled": not any(rival(mine, w) for w in STEPS),
             "stale": bool(mine["tests"] and voice and voice["take"] != mine["take"])}
 
 
@@ -190,7 +196,7 @@ async def test(mix: str = Form(...), moments: str = Form(...)):
         mine = {**mine, "lost": []}  # what lost in another voice may win in this one
     if not any(rival(mine, w) for w in STEPS):
         mine = {**mine, "lost": []}  # all compared: go round again, since ears and voices change
-    tested = {w: other for w in STEPS if (other := rival(mine, w)) is not None}
+    tested = dict([(w, other) for w in STEPS if (other := rival(mine, w)) is not None][:AT_ONCE])
     asked = [m.strip()[:80] for m in moments.splitlines() if m.strip()][:12]
     made = await asyncio.gather(*(assistant.answer(mix, f"({m})") for m in asked), return_exceptions=True)
     lines = list(dict.fromkeys(m for m in made if isinstance(m, str) and fit(m, mix)))
@@ -248,6 +254,49 @@ async def result(id: str = Form(...), votes: str = Form(...)):
     return {"changed": changed, "settled": not any(rival(mine, w) for w in STEPS)}
 
 
+heard: dict[tuple, bytes] = {}  # the last sample lines, so moving a control plays the same reading at once
+
+
+def steps(melody: int, pitch: int) -> dict:
+    if melody not in STEPS["melody"] or pitch not in STEPS["pitch"]:
+        raise HTTPException(400, "Bad setting")
+    return {"melody": melody, "pitch": pitch}
+
+
+@router.post("/hear")
+async def hear(mix: str = Form(...), melody: int = Form(...), pitch: int = Form(...)):
+    """Sample lines in this mix's language with this tone, before it is kept."""
+    import assistant
+    import delivery
+    mix, tone = mix[:80], steps(melody, pitch)
+    mine, voice = {**of(mix), **tone}, Voice(mix)
+    lines = delivery.LINES[assistant.MIX_CODES.get(casual.language(mix), "en-IN")]
+    text = f"{lines[0]} {lines[3]}"
+    key = (voice.saved["voice_id"], text, mine["pace"])
+    try:
+        if key not in heard:
+            heard[key] = await voice.say(text, mine["pace"])
+            for old in list(heard)[:-6]:
+                del heard[old]
+        return Response(wav(await asyncio.to_thread(trimmed, heard[key], text, mine)), media_type="audio/wav")
+    except Exception as exc:
+        log.error("tone sample failed: %s", type(exc).__name__)
+        raise HTTPException(502, "Couldn't play that. Try again.")
+
+
+@router.post("/tone")
+async def tone(mix: str = Form(...), melody: int = Form(...), pitch: int = Form(...)):
+    """The owner's own choice of tone for a mix, from the next line she speaks."""
+    import delivery
+    mix, now = mix[:80], of(mix[:80])
+    new = steps(melody, pitch)
+    changed = [SAID[w, 1 if new[w] > now[w] else -1] for w in new if new[w] != now[w]]
+    keep(mix, **new, lost=[x for x in now["lost"] if x[0] not in new or new[x[0]] == now[x[0]]])
+    for text in changed:
+        await delivery.tell("voice", f"{text} in {mix or 'English'}. You set it.")
+    return {"changed": changed}
+
+
 def same_words(text: str, line: str) -> bool:
     return style.tokens(text) == style.tokens(line)
 
@@ -257,7 +306,7 @@ async def say(mix: str = Form(...), text: str = Form(...)):
     """A line with the owner's own pauses, to hear before keeping it."""
     mine, text = of(mix[:80]), text.strip()[:200]
     try:
-        return Response(wav(trimmed(await Voice(mix[:80]).say(text, mine["pace"]), text, mine["pause"])), media_type="audio/wav")
+        return Response(wav(trimmed(await Voice(mix[:80]).say(text, mine["pace"]), text, mine)), media_type="audio/wav")
     except HTTPException:
         raise
     except Exception as exc:

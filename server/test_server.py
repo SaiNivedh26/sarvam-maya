@@ -138,7 +138,7 @@ def talker(monkeypatch, reply, spoken, wait=0.0):
 
     async def voice(**kw):
         spoken.append(kw["text"])
-        yield LOUD * 2
+        yield b"\x00\x60" * 640  # 40 ms
 
     async def send(m):
         sent.append(m)
@@ -417,7 +417,7 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
 
     async def stream(**kw):
         asked.update(kw)
-        yield LOUD
+        yield b"\x00\x60" * 640
 
     async def send(m):
         sent.append(m)
@@ -429,5 +429,76 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
         return a.lines
     monkeypatch.setattr(assistant.voice_clone, "saved", lambda *_: {"voice_id": "v"})
     assert asyncio.run(run()) == ["You: hello"]
-    assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "mulaw"
-    assert base64.b64decode(sent[0]["media"]["payload"]) == LOUD and sent[-1]["event"] == "mark"
+    assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "linear16"
+    assert len(base64.b64decode(sent[0]["media"]["payload"])) == 320 and sent[-1]["event"] == "mark"
+
+
+def loud(seconds):
+    import audioop
+    import math
+    import struct
+    n = int(seconds * 8000)
+    return audioop.lin2ulaw(struct.pack(f"<{n}h", *(int(6000 * math.sin(i * .4)) for i in range(n))), 2)
+
+
+def test_she_waits_while_they_make_a_sound_and_stops_when_talked_over(monkeypatch):
+    import asyncio
+
+    async def run():
+        helper, sent = talker(monkeypatch, ["feeling: calm\n", "one two three four five six."], [])
+        helper.heard({"final": True, "text": "I went there"})
+        for _ in range(8):  # the captions are done but the voice goes on
+            helper.hearing(loud(0.1))
+            await asyncio.sleep(0.1)
+        assert not sent
+        helper.hearing(b"\xff" * 5600)
+        await asyncio.sleep(0.2)
+        assert helper.speaking
+        helper.hearing(loud(0.2))  # a short "mm" doesn't stop her
+        helper.hearing(b"\xff" * 2400)
+        await asyncio.sleep(0.05)
+        assert helper.speaking
+        helper.hearing(loud(0.6))
+        await asyncio.sleep(0.05)
+        assert not helper.speaking and sent[-1]["event"] == "clear"
+        await helper.close()
+
+    asyncio.run(run())
+
+
+def test_a_bare_mm_leaves_them_the_floor(monkeypatch):
+    import asyncio
+    import assistant
+    assert assistant.only_filler("ആ.") and assistant.only_filler("മ്മ്.") and not assistant.only_filler("ആ?")
+
+    async def run():
+        monkeypatch.setattr(assistant, "PICK_UP", 0.8)
+        helper, sent = talker(monkeypatch, ["feeling: calm\n", "one two."], [])
+        helper.answered = helper.turns = 1
+        helper.lines = ["You: okay then."]
+        helper.heard({"final": True, "text": "ആ."})
+        await asyncio.sleep(0.6)
+        assert not sent
+        await asyncio.sleep(0.5)
+        assert sent
+        helper.speaking, helper.lines = False, ["You: കഴിച്ചോ?"]
+        sent.clear()
+        helper.heard({"final": True, "text": "ആ."})  # here it is the answer
+        await asyncio.sleep(0.6)
+        assert sent
+        await helper.close()
+
+    asyncio.run(run())
+
+
+def test_amma_is_not_said_in_every_line(monkeypatch):
+    import assistant
+    monkeypatch.setattr(assistant, "person", {"relationship": "Mother", "name": "Moms"})
+    before = ["You: അമ്മേ, കേൾക്കുന്നുണ്ടോ?"]
+    ease = assistant.ease_names
+    assert ease("അമ്മേ, ചായ കുടിച്ചോ, അമ്മേ?", []) == "അമ്മേ, ചായ കുടിച്ചോ?"
+    assert ease("ഞാൻ നന്നായിരിക്കുന്നു, അമ്മേ.", before) == "ഞാൻ നന്നായിരിക്കുന്നു."
+    assert ease("ശരി അമ്മേ. എങ്കിൽ ഒന്നു വിശ്രമിക്കൂ.", before) == "ശരി. എങ്കിൽ ഒന്നു വിശ്രമിക്കൂ."
+    assert ease("അമ്മയ്ക്ക് സുഖമാണോ?", before) == "അമ്മയ്ക്ക് സുഖമാണോ?" and ease("അമ്മേ?", before) == "അമ്മേ?"
+    monkeypatch.setattr(assistant, "person", {"relationship": "Grandparent", "name": "Ammuma"})
+    assert ease("അമ്മുമ്മ കഴിച്ചോ?", ["You: അതെ അമ്മുമ്മ."]) == "കഴിച്ചോ?" and ease("Amma എവിടെ?", before) == "Amma എവിടെ?"
