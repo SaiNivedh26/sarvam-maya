@@ -720,16 +720,15 @@ class Assistant:
                 try:
                     # The websocket all but ignores pace and leaves long gaps between words; this route doesn't.
                     async with asyncio.timeout(15):
-                        async for audio in self.client.voice_cloning.convert_stream(
-                                text=speakable(text), voice_id=voice["voice_id"],
-                                language_code=voice_language(text, mix),
-                                output_audio_codec="mulaw", speech_sample_rate=8000,
-                                pace=round(mine["pace"] * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2)):
-                            if audio := tight.feed(audio):
-                                if not sent:
-                                    log.info("first sound in %.2fs", time.monotonic() - started)
-                                sent = True
-                                out.put_nowait(audio)
+                        made = await delivery.spoken(
+                            self.client, speakable(text), voice["voice_id"], voice_language(text, mix),
+                            round(mine["pace"] * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2))
+                    # the voice comes back flatter than people talk, in every language
+                    melody = mine["melody"] + delivery.MOOD_MOVES.get(voice_clone.mood_of(feeling), 0)
+                    if audio := tight.feed(await asyncio.to_thread(delivery.phone, made, melody, mine["pitch"])):
+                        log.info("first sound in %.2fs", time.monotonic() - started)
+                        sent = True
+                        out.put_nowait(audio)
                     if rest := tight.end():
                         sent = True
                         out.put_nowait(rest)

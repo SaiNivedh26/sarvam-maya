@@ -9,6 +9,8 @@ import wave
 
 os.environ["PUBLIC_URL"] = "https://example.test"
 
+import numpy as np
+import parselmouth
 import pytest
 
 import assistant
@@ -335,7 +337,7 @@ def test_a_settled_mix_can_be_tested_again(monkeypatch):
     monkeypatch.setattr(rhythm, "Voice", Fake)
     monkeypatch.setattr(assistant, "answer", answer)
     monkeypatch.setattr(rhythm, "pair", pair)
-    rhythm.keep("English", take="t", lost=[["marks", "light"], ["pause", 300], ["pace", 1.25], ["pace", 1.05]])
+    rhythm.keep("English", take="t", lost=[["melody", 8], ["melody", 12], ["pitch", -1], ["pitch", 1], ["marks", "light"], ["pause", 300], ["pace", 1.25], ["pace", 1.05]])
     made = asyncio.run(rhythm.test("English", "one\ntwo\nthree"))
     assert len(made["pairs"]) == 9 and not any("," in p["text"] for p in made["pairs"])
 
@@ -375,8 +377,8 @@ def test_the_listening_test_needs_the_apps_key():
     from fastapi.testclient import TestClient
     client = TestClient(main.app)
     assert client.get("/rhythm?mix=Hinglish").status_code == 401 and client.delete("/rhythm?mix=Hinglish").status_code == 401
-    assert all(client.post(f"/rhythm/{p}", data={"mix": "a", "text": "b", "id": "c", "votes": "a", "moments": "d"}).status_code == 401
-               for p in ("test", "result", "say", "teach"))
+    assert all(client.post(f"/rhythm/{p}", data={"mix": "a", "text": "b", "id": "c", "votes": "a", "moments": "d", "melody": 8, "pitch": 0}).status_code == 401
+               for p in ("test", "result", "say", "teach", "hear", "tone"))
 
 
 def test_review_measures_the_wait_and_the_liveliness():
@@ -398,3 +400,29 @@ def test_a_bookish_suggestion_is_not_learned(monkeypatch):
     monkeypatch.setattr(loop, "ask", ask)
     made = asyncio.run(loop.grade([{"n": 0, "who": "Them", "text": "Food?"}, {"n": 1, "who": "Maya", "text": "நான் சாப்டேன்."}], "Tanglish", "Friend"))
     assert made[0]["better"] == "" and made[0]["words"] == []
+
+
+def test_a_flat_line_gets_ups_and_downs_and_keeps_its_length():
+    flat = np.frombuffer(hum(2, 4)[44:], dtype="<i2")
+    s = parselmouth.Sound(flat / 32768, 16000)
+    more, high = delivery.shape(s, 10), delivery.shape(s, delivery.moves(s), 2)
+    assert delivery.moves(s) < 5 and 7 < delivery.moves(more) < 11 and abs(more.duration - s.duration) < 0.02
+    middle = lambda x: float(np.median([f for f in x.to_pitch(0.01, 75, 500).selected_array["frequency"] if f > 0]))
+    assert abs(12 * np.log2(middle(high) / middle(s)) - 2) < 0.3
+    assert abs(len(delivery.phone(flat.tobytes(), 10)) - len(flat) // 2) < 10
+    assert delivery.phone(b"\x00\x60" * 40, 10)  # too short for a tune, but still heard
+
+
+def test_the_owner_sets_the_tone_for_one_mix(monkeypatch):
+    from fastapi import HTTPException
+    told = []
+
+    async def tell(kind, text, call_id=""):
+        told.append(text)
+    monkeypatch.setattr(delivery, "tell", tell)
+    rhythm.keep("Tenglish", lost=[["melody", 12], ["pace", 1.25]])
+    asyncio.run(rhythm.tone("Tenglish", 12, -1))
+    assert (rhythm.of("Tenglish")["melody"], rhythm.of("Tenglish")["pitch"]) == (12, -1) and rhythm.of("Hinglish")["melody"] == 10
+    assert rhythm.of("Tenglish")["lost"] == [["pace", 1.25]] and len(told) == 2
+    with pytest.raises(HTTPException):
+        asyncio.run(rhythm.tone("Tenglish", 40, 0))

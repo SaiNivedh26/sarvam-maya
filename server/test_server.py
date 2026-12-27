@@ -138,7 +138,7 @@ def talker(monkeypatch, reply, spoken, wait=0.0):
 
     async def voice(**kw):
         spoken.append(kw["text"])
-        yield LOUD * 2
+        yield b"\x00\x60" * 640  # 40 ms
 
     async def send(m):
         sent.append(m)
@@ -417,7 +417,7 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
 
     async def stream(**kw):
         asked.update(kw)
-        yield LOUD
+        yield b"\x00\x60" * 640
 
     async def send(m):
         sent.append(m)
@@ -429,8 +429,8 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
         return a.lines
     monkeypatch.setattr(assistant.voice_clone, "saved", lambda *_: {"voice_id": "v"})
     assert asyncio.run(run()) == ["You: hello"]
-    assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "mulaw"
-    assert base64.b64decode(sent[0]["media"]["payload"]) == LOUD and sent[-1]["event"] == "mark"
+    assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "linear16"
+    assert len(base64.b64decode(sent[0]["media"]["payload"])) == 320 and sent[-1]["event"] == "mark"
 
 
 def loud(seconds):

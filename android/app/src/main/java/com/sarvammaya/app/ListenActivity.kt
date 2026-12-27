@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
@@ -18,13 +19,14 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /**
- * Tuning Maya's pauses, punctuation and speed by ear. Each line is played two ways, and the owner picks one without
+ * Tuning Maya's tone, pauses, punctuation and speed by ear. Each line is played two ways, and the owner picks one without
  * knowing which is how she talks now. Then they can tap where they would pause. It works for any mix and any voice.
  */
 class ListenActivity : Activity() {
     private lateinit var content: LinearLayout
     private lateinit var status: TextView
     private val mix by lazy { intent.getStringExtra(MIX).orEmpty() }
+    private val tone by lazy { intent.getBooleanExtra(TONE, false) }
     private var test = JSONObject()
     private val votes = StringBuilder()
     private var player: MediaPlayer? = null
@@ -39,12 +41,12 @@ class ListenActivity : Activity() {
             fitsSystemWindows = true
             setBackgroundColor(CREAM)
             addView(column().apply {
-                addView(titled(R.drawable.scene_voice, DAY_SKY, label("Listening test", 28f, DUSK, 700, wide = true)))
+                addView(titled(R.drawable.scene_voice, DAY_SKY, label(if (tone) "Tone and pitch" else "Listening test", 28f, DUSK, 700, wide = true)))
                 addView(content)
             })
         })
         bars(DAY_SKY, true, CREAM, true)
-        start()
+        if (tone) loadTone() else start()
     }
 
     override fun onPause() {
@@ -57,6 +59,75 @@ class ListenActivity : Activity() {
         content.removeAllViews()
         status.text = ""
         views.forEach { (view, top) -> content.addView(view, box(top = top)) }
+    }
+
+    // ----- setting her tone directly -----
+    private fun loadTone() {
+        page(status to 0)
+        status.text = "Loading…"
+        val request = Server.request(this, "/rhythm?mix=" + Uri.encode(mix)).build()
+        thread {
+            val result = runCatching { JSONObject(String(Server.fetch(request))) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                result.fold({ showTone(it.getInt("melody"), it.getInt("pitch")) }) {
+                    page(status to 0, pill("Try again", BLUE, WHITE) { loadTone() } to 14)
+                    status.text = "Can’t reach Maya’s server."
+                }
+            }
+        }
+    }
+
+    /** Each choice plays at once, and nothing changes on calls until it is kept. */
+    private fun showTone(wasMelody: Int, wasPitch: Int) {
+        var melody = wasMelody
+        var pitch = wasPitch
+        var asked = 0
+        lateinit var keep: Button
+        fun hear() {
+            keep.enable(melody != wasMelody || pitch != wasPitch)
+            quiet()
+            status.text = "Getting it ready…"
+            val turn = ++asked
+            ask("/rhythm/hear", "melody" to "$melody", "pitch" to "$pitch") {
+                if (turn == asked) { status.text = ""; play(it) } // only the last one tapped
+            }
+        }
+        fun choices(names: List<Pair<Int, String>>, now: () -> Int, pick: (Int) -> Unit) = Flow(this).apply {
+            val chips = mutableListOf<Button>()
+            fun look() = chips.forEachIndexed { i, chip ->
+                val on = names[i].first == now()
+                chip.background = rounded(if (on) BLUE else WHITE, dp(14).toFloat())
+                chip.setTextColor(if (on) WHITE else INK)
+                chip.contentDescription = names[i].second + if (on) ", chosen" else ""
+            }
+            names.forEach { (value, name) ->
+                chips += pill(name, WHITE, INK) { pick(value); look(); hear() }.apply {
+                    minWidth = 0
+                    minimumWidth = 0
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                }
+                addView(chips.last())
+            }
+            look()
+        }
+        keep = pill("Use this from the next call", BLUE, WHITE) {
+            keep.enable(false)
+            ask("/rhythm/tone", "melody" to "$melody", "pitch" to "$pitch", failed = { keep.enable(true) }) {
+                setResult(RESULT_OK)
+                finish()
+            }
+        }
+        page(label("How she sounds in $mix", 30f, INK, 700, wide = true) to 0,
+            label("Tap a choice to hear it in your voice.", 17f, INK, 400) to 6,
+            label("Ups and downs", 21f, INK, 700) to 22,
+            label("How much her voice rises and falls", 16f, GREY, 400) to 0,
+            choices(listOf(6 to "Steady", 8 to "Gentle", 10 to "Natural", 12 to "Lively"), { melody }) { melody = it } to 10,
+            label("Pitch", 21f, INK, 700) to 24,
+            label("Lower or higher than your recording", 16f, GREY, 400) to 0,
+            choices(listOf(-2 to "Low", -1 to "A bit low", 0 to "As recorded", 1 to "A bit high", 2 to "High"), { pitch }) { pitch = it } to 10,
+            pill("Hear it", WHITE, BLUE, R.drawable.ic_play) { hear() } to 26, keep to 8, status to 10)
+        keep.enable(false)
     }
 
     // ----- which sounds more like you -----
@@ -72,7 +143,7 @@ class ListenActivity : Activity() {
             }
         }
         page(label("Tune how she speaks $mix", 30f, INK, 700, wide = true) to 0,
-            label("You’ll hear each line two ways. Pick the one that sounds more like you. She changes her pauses, punctuation or speed only when one way clearly wins.", 17f, INK, 400) to 8,
+            label("You’ll hear each line two ways. Pick the one that sounds more like you. She changes her tone, pauses or speed only when one way clearly wins.", 17f, INK, 400) to 8,
             go to 20, status to 12)
     }
 
@@ -147,7 +218,7 @@ class ListenActivity : Activity() {
     }
 
     private fun done() {
-        val words = if (changed.isEmpty()) "Nothing won clearly, so she keeps her pauses and speed." else "From the next call:"
+        val words = if (changed.isEmpty()) "Nothing won clearly, so she keeps her tone, pauses and speed." else "From the next call:"
         page(label(if (changed.isEmpty()) "She stays as she is" else "She changed", 30f, INK, 700, wide = true) to 0, label(words, 18f, INK, 400) to 8)
         changed.forEach { content.addView(label(it, 20f, INK, 600), box(top = 6)) }
         if (!settled) {
@@ -219,6 +290,9 @@ class ListenActivity : Activity() {
         private const val MIX = "mix"
         private const val MARKS = ",.!?।"
 
-        fun open(context: Context, mix: String) = Intent(context, ListenActivity::class.java).putExtra(MIX, mix)
+        private const val TONE = "tone"
+
+        fun open(context: Context, mix: String, tone: Boolean = false) =
+            Intent(context, ListenActivity::class.java).putExtra(MIX, mix).putExtra(TONE, tone)
     }
 }
