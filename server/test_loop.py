@@ -31,6 +31,8 @@ def nothing_saved(monkeypatch, tmp_path):
     monkeypatch.setattr(voice_clone, "BOOK", tmp_path / "voices.json")
     monkeypatch.setattr(style, "STORE", tmp_path / "styles.json")
     monkeypatch.setattr(rhythm, "STORE", tmp_path / "rhythm.json")
+    monkeypatch.setattr(delivery, "SPEEDS", tmp_path / "speeds.json")
+    monkeypatch.setattr(delivery, "speeds", {})
     monkeypatch.setattr(delivery, "SPOKEN", tmp_path / "spoken")
     monkeypatch.setattr(delivery, "INDEX", tmp_path / "spoken" / "index.json")
 
@@ -89,7 +91,7 @@ def test_she_meets_the_listener_halfway():
     assert style.listener(["Hello"]) == ""
     assert "hardly any English" in style.listener(["நீ என்ன பண்ற?", "சாப்டியா இல்லையா?"])
     assert "mostly English" in style.listener(["What are you doing now?", "Did you eat yet?"])
-    assert style.pace_for([5, 5]) == 1.0 and style.pace_for([6, 6, 6]) < 1 < style.pace_for([15, 15, 15]) <= 1.05
+    assert style.pace_for([5, 5]) == 1.0 and 0.9 <= style.pace_for([3, 3, 3]) < 1 == style.pace_for([9, 9, 9])
 
 
 @pytest.mark.parametrize("live,final,kept", [
@@ -421,8 +423,42 @@ def test_the_owner_sets_the_tone_for_one_mix(monkeypatch):
         told.append(text)
     monkeypatch.setattr(delivery, "tell", tell)
     rhythm.keep("Tenglish", lost=[["melody", 12], ["pace", 1.25]])
-    asyncio.run(rhythm.tone("Tenglish", 12, -1))
+    asyncio.run(rhythm.tone("Tenglish", 12, -1, None, None))
     assert (rhythm.of("Tenglish")["melody"], rhythm.of("Tenglish")["pitch"]) == (12, -1) and rhythm.of("Hinglish")["melody"] == 10
     assert rhythm.of("Tenglish")["lost"] == [["pace", 1.25]] and len(told) == 2
     with pytest.raises(HTTPException):
-        asyncio.run(rhythm.tone("Tenglish", 40, 0))
+        asyncio.run(rhythm.tone("Tenglish", 40, 0, None, None))
+
+
+def test_quiet_lines_are_raised_without_cracking():
+    import audioop
+    quiet = audioop.lin2ulaw((np.frombuffer(hum(2, 8, 8000)[44:], dtype="<i2") * 0.2).astype("<i2").tobytes(), 2)
+
+    def level(ulaw):
+        x = np.frombuffer(audioop.ulaw2lin(ulaw, 2), dtype="<i2") / 32768
+        return 20 * np.log10(np.sqrt(np.mean(delivery.talking(x, 8000) ** 2))), abs(x).max()
+    for asked in (-18, -15):
+        made = delivery.louder(quiet, asked)
+        assert len(made) == len(quiet) and abs(level(made)[0] - asked) < 1.5 and level(made)[1] <= 0.98
+    assert delivery.louder(b"\xff" * 1600, -12) == b"\xff" * 1600  # silence stays silent
+
+
+def test_a_rushed_line_is_brought_back_to_the_usual_speed():
+    x = np.frombuffer(hum(2, 6)[44:], dtype="<i2") / 32768
+    line = "சாப்பிட்டியா நீ இப்போ"
+    assert delivery.syllables("சாப்பிட்டியா") == 4 and delivery.syllables("weekend plan") == 3
+    for _ in range(5):
+        assert delivery.even(x, line, 1.0, "v") == 1.0
+    assert delivery.even(x[:20000], line, 1.0, "v") > 1.2 and delivery.even(x, line, 0.85, "v") > 1.1
+    assert delivery.even(x[:20000], line, 1.0, "another voice") == 1.0
+    s = parselmouth.Sound(x, 16000)
+    assert abs(delivery.shape(s, 6, 0, 1.2).duration / s.duration - 1.2) < 0.03
+
+
+def test_speed_and_volume_are_set_by_the_owner(monkeypatch):
+    async def tell(*_):
+        pass
+    monkeypatch.setattr(delivery, "tell", tell)
+    made = asyncio.run(rhythm.tone("Tanglish", None, None, 0.95, -12))
+    mine = rhythm.of("Tanglish")
+    assert (mine["pace"], mine["volume"], mine["melody"]) == (0.95, -12, 10) and len(made["changed"]) == 2

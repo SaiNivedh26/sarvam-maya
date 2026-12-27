@@ -454,11 +454,11 @@ def test_she_waits_while_they_make_a_sound_and_stops_when_talked_over(monkeypatc
         helper.hearing(b"\xff" * 5600)
         await asyncio.sleep(0.2)
         assert helper.speaking
-        helper.hearing(loud(0.2))  # a short "mm" doesn't stop her
+        helper.hearing(loud(0.5))  # an "mm" doesn't stop her
         helper.hearing(b"\xff" * 2400)
         await asyncio.sleep(0.05)
         assert helper.speaking
-        helper.hearing(loud(0.6))
+        helper.hearing(loud(0.8))
         await asyncio.sleep(0.05)
         assert not helper.speaking and sent[-1]["event"] == "clear"
         await helper.close()
@@ -502,3 +502,75 @@ def test_amma_is_not_said_in_every_line(monkeypatch):
     assert ease("അമ്മയ്ക്ക് സുഖമാണോ?", before) == "അമ്മയ്ക്ക് സുഖമാണോ?" and ease("അമ്മേ?", before) == "അമ്മേ?"
     monkeypatch.setattr(assistant, "person", {"relationship": "Grandparent", "name": "Ammuma"})
     assert ease("അമ്മുമ്മ കഴിച്ചോ?", ["You: അതെ അമ്മുമ്മ."]) == "കഴിച്ചോ?" and ease("Amma എവിടെ?", before) == "Amma എവിടെ?"
+
+
+def test_someone_who_cannot_hear_gets_her_louder_and_slower():
+    import assistant
+    assert all(assistant.missed_it(t) for t in ("ஆ?", "Hello", "ഏ?", "Hello hello?", "கேக்கல", "सुनाई नहीं दे रहा", "I can't hear you"))
+    assert not any(assistant.missed_it(t) for t in ("ஆ", "சாப்பிட்டியா?", "ആ, അതെ.", "என்ன பண்ற?", "Okay", "Hello, how was work today"))
+
+
+def test_elders_get_the_respectful_you(monkeypatch):
+    import assistant
+    for who, wanted in (("Grandparent", True), ("Father", True), ("Friend", False), ("Sibling", False)):
+        monkeypatch.setattr(assistant, "person", {"relationship": who, "name": "A"})
+        assert (assistant.ELDER in assistant.build_context({}, [])) == wanted
+
+
+def test_what_the_owner_calls_them_is_the_only_name_used(monkeypatch):
+    import assistant
+    assistant.set_person({"name": "Appa", "relationship": "Grandparent", "calls": "thatha", "mix": "Tanglish"})
+    try:
+        about = assistant.build_context({}, [])
+        assert "I call them thatha" in about and assistant.ELDER in about
+        assert assistant.ease_names("சரி, அப்பா. நல்லா இருக்கு.", []) == "சரி. நல்லா இருக்கு."
+        assert assistant.ease_names("நல்லா இருக்கு, அப்பா.", []) == "நல்லா இருக்கு."
+        assert assistant.ease_names("சொல்லுங்க தாத்தா.", []) == "சொல்லுங்க தாத்தா."
+        assert assistant.ease_names("அப்பா எங்க இருக்காங்க?", []) == "அப்பா எங்க இருக்காங்க?"
+    finally:
+        assistant.person.clear()
+
+
+def test_a_line_they_only_made_a_sound_over_is_finished(monkeypatch):
+    import asyncio
+    spoken = []
+    helper, sent = talker(monkeypatch, ["feeling: calm\n", "நாளைக்கு காலைல தான் ஊருக்கு போறேன்."], spoken)
+
+    async def run():
+        helper.lines = ["Them: எப்போ போற?"]
+        helper.turns, helper.answered, helper.speaking = 1, 1, True
+        helper.saying, helper._sent, helper._playing_from = "நாளைக்கு காலைல தான் போறேன்.", 80000, __import__("time").monotonic()
+        helper.lines.append(f"You: {helper.saying}")
+        helper._cut()
+        helper.heard({"text": "ஆ", "final": True})
+        await asyncio.sleep(0.2)
+        first = list(spoken)
+        helper._again, helper.speaking, helper._playing_from = True, True, __import__("time").monotonic()
+        helper._cut()
+        return first, helper.unfinished
+    first, left = asyncio.run(run())
+    assert first == ["நாளைக்கு காலைல தான் போறேன்."] and left == ""  # said again once, not for ever
+
+
+def test_a_sound_after_a_question_does_not_cancel_the_answer(monkeypatch):
+    import asyncio
+    spoken = []
+    helper, _ = talker(monkeypatch, ["feeling: calm\n", "இன்னும் முடியல."], spoken)
+
+    async def run():
+        helper.answered, helper.turns = 1, 1
+        helper.heard({"text": "காலேஜ் முடிஞ்சிருச்சா?", "final": True})
+        task = helper._suggest_task
+        helper.heard({"text": "ஆ", "final": False})
+        helper.heard({"text": "ஆ.", "final": True})
+        same = helper._suggest_task is task and not task.cancelled()
+        await asyncio.sleep(0.6)
+        return same
+    assert asyncio.run(run()) and spoken == ["இன்னும் முடியல."]
+
+
+def test_hellos_before_a_real_question_are_left_out():
+    import assistant
+    lines = ["You: சரி", "Them: ஆ?", "Them: Hello", "Them: என்னைக்கு ஊருக்கு போற?"]
+    assert assistant.as_chat(lines)[-1]["content"] == "என்னைக்கு ஊருக்கு போற?"
+    assert "ஆ?" in assistant.as_chat(lines[:2])[-1]["content"]

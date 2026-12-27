@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import re
+import unicodedata
 import threading
 import time
 import uuid
@@ -101,6 +102,8 @@ def widen(s: parselmouth.Sound, by: float) -> parselmouth.Sound:
 
 # ----- her tone, line by line -----
 SPEECH = 16000
+SPEEDS = config.DATA_DIR / "speeds.json"
+PEAK = 0.9
 MOOD_MOVES = {"lively": 2.0, "soft": -1.5}  # semitones more or less movement than everyday talk
 
 
@@ -113,15 +116,98 @@ async def spoken(c: AsyncSarvamAI, text: str, voice_id: str, language: str, pace
     return made[:len(made) // 2 * 2]
 
 
-def shape(s: parselmouth.Sound, melody: float, pitch: float = 0.0) -> parselmouth.Sound:
-    """The same line with its ups and downs brought to about [melody] semitones, and all of it [pitch] semitones higher.
+def syllables(text: str) -> int:
+    """Roughly how many beats a line has, in any Indian script or English. Vowel signs belong to their letter."""
+    beats = 0
+    for word in text.split():
+        letters = [c for c in word if "\u0900" <= c <= "\u0d7f"]
+        if letters:  # each letter is a beat, unless a virama takes its vowel away
+            beats += max(1, sum(unicodedata.category(c) == "Lo" for c in letters) - sum(unicodedata.combining(c) == 9 for c in letters))
+        else:
+            beats += len(re.findall(r"[aeiouy]+", word.lower()))
+    return beats
+
+
+def talking(x: np.ndarray, rate: int) -> np.ndarray:
+    """The loudness of each 20 ms with speech in it."""
+    step = rate // 50
+    level = np.sqrt(np.mean(x[:len(x) // step * step].reshape(-1, step) ** 2, axis=1)) if len(x) >= step else np.zeros(0)
+    return level[level > max(0.004, float(np.percentile(level, 95)) * 0.12)] if len(level) else level
+
+
+READINGS = 12  # lines that settle how fast a voice usually talks
+LEAST_READINGS = 4
+EVEN = 0.07  # a line this much faster or slower than asked is just life
+speeds: dict[str, list[float]] = {}
+
+
+def even(x: np.ndarray, text: str, pace: float, who: str) -> float:
+    """How much to stretch a line so she keeps the speed that was asked for: the voice rushes some lines and drags others.
+
+    [who] is a voice in one mix. Its own first lines say what its usual speed is, so no language needs a number here."""
+    beats, long = syllables(text), len(talking(x, SPEECH)) * 0.02
+    if beats < 5 or long < 0.4:
+        return 1.0
+    if not speeds:
+        try:
+            speeds.update(json.loads(SPEEDS.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+    known = speeds.setdefault(who, [])
+    if len(known) < READINGS:
+        known.append(round(beats / long / pace, 2))
+        SPEEDS.write_text(json.dumps(speeds), encoding="utf-8")
+    if len(known) < LEAST_READINGS:
+        return 1.0
+    off = beats / long / (float(np.median(known)) * pace)
+    return min(1.35, max(0.8, off)) if abs(off - 1) > EVEN else 1.0
+
+
+def louder(ulaw: bytes, volume: float) -> bytes:
+    """The line at [volume] dB on average, with its peaks held down so that nothing cracks."""
+    x = np.frombuffer(audioop.ulaw2lin(ulaw, 2), dtype="<i2") / 32768
+    if not len(talking(x, 8000)):
+        return ulaw
+    # phones barely carry the lowest tones, so spend the loudness where words are understood
+    f = np.fft.rfftfreq(len(x), 1 / 8000)
+    x = np.fft.irfft(np.fft.rfft(x) * np.clip((f - 60) / 120, 0, 1) * (1 + 0.4 * np.clip((f - 1200) / 800, 0, 1)), len(x))
+    y = x
+    for _ in range(3):  # holding peaks down makes it quieter, so come back to the level asked for
+        now = float(np.sqrt(np.mean(talking(y, 8000) ** 2)))
+        y = y * min(4.0, 10 ** (volume / 20) / max(now, 1e-4))
+        near = np.lib.stride_tricks.sliding_window_view(np.pad(np.abs(y), 64, mode="edge"), 129).max(axis=1)
+        hold = np.minimum(1, PEAK / np.maximum(near, 1e-6))
+        y = y * np.convolve(np.pad(hold, 32, mode="edge"), np.ones(65) / 65, mode="valid")
+    return audioop.lin2ulaw((np.clip(y, -0.98, 0.98) * 32767).astype("<i2").tobytes(), 2)
+
+
+def perform(made: bytes, text: str, mine: dict, who: str, mood: float = 0.0) -> bytes:
+    """A line from [spoken] the way a call plays it: her tone, speed, pauses and volume. [mine] is from rhythm.of."""
+    slow = 1.0
+    try:
+        slow = even(np.frombuffer(made, dtype="<i2") / 32768, text, mine["pace"], who)
+    except Exception as exc:
+        log.error("speed check failed: %s", type(exc).__name__)
+    tight = Tight(text, mine["pause"])
+    sound = tight.feed(phone(made, mine["melody"] + mood, mine["pitch"], slow))
+    sound += tight.end()
+    try:
+        return louder(sound, mine["volume"])
+    except Exception as exc:  # a quiet line is better than none
+        log.error("volume failed: %s", type(exc).__name__)
+        return sound
+
+
+def shape(s: parselmouth.Sound, melody: float, pitch: float = 0.0, slow: float = 1.0) -> parselmouth.Sound:
+    """The same line with its ups and downs brought to about [melody] semitones, and all of it [pitch] semitones higher
+    and [slow] times as long.
 
     It follows the tune the voice already chose, so questions still rise and any language keeps its own shape."""
     now = moves(s)
     if not now:
         return s
     by = min(max(melody / now, 0.6), 2.2)
-    if abs(by - 1) < 0.05 and not pitch:
+    if abs(by - 1) < 0.05 and not pitch and slow == 1:
         return s
     parts = call(s, "To Manipulation", 0.01, 75, 400)
     tier = call(parts, "Extract pitch tier")
@@ -132,15 +218,19 @@ def shape(s: parselmouth.Sound, melody: float, pitch: float = 0.0) -> parselmout
     far = melody * 0.75  # one wrong note, made bigger, would squeak
     call(tier, "Formula", f"{middle}*2^((max(-{far}, min({far}, {by}*12*log2(self/{middle}))) + {pitch})/12)")
     call([tier, parts], "Replace pitch tier")
+    if slow != 1:
+        length = call(parts, "Extract duration tier")
+        call(length, "Add point", s.duration / 2, slow)
+        call([length, parts], "Replace duration tier")
     return call(parts, "Get resynthesis (overlap-add)")
 
 
-def phone(pcm: bytes, melody: float, pitch: float = 0.0) -> bytes:
+def phone(pcm: bytes, melody: float, pitch: float = 0.0, slow: float = 1.0) -> bytes:
     """A line from [spoken], shaped, as the phone line carries it: 8 kHz mu-law."""
     try:
         s = parselmouth.Sound(np.frombuffer(pcm, dtype="<i2") / 32768, SPEECH)
         try:
-            s = shape(s, melody, pitch)
+            s = shape(s, melody, pitch, slow)
         except parselmouth.PraatError:  # too short to have a tune
             pass
         data = (np.clip(s.resample(8000, 20).values[0], -1, 0.999) * 32767).astype("<i2").tobytes()

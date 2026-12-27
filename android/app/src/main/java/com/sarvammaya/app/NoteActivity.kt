@@ -44,6 +44,7 @@ class NoteActivity : Activity() {
 
     private lateinit var name: EditText
     private lateinit var relationship: EditText
+    private lateinit var calls: EditText
     private lateinit var language: Spinner
     private var mixes = emptyList<String>()
     private lateinit var typed: EditText
@@ -99,6 +100,7 @@ class NoteActivity : Activity() {
             val who = column().apply {
                 name = field("Their name", "e.g. Amma", known?.name ?: PhoneBook.nameOf(this@NoteActivity, number).orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
                 relationship = field("Who they are to you", "e.g. my mother", known?.relationship.orEmpty(), SENTENCE)
+                calls = field("What you call them", "e.g. thatha, acha, sir", known?.calls.orEmpty(), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
                 mixes = mixChoices(known?.mix.orEmpty())
                 language = picker(mixes).apply { setSelection(mixes.indexOf(known?.mix.orEmpty()).coerceAtLeast(0)) }
                 addView(label("How you talk with them", 15f, INK, 600).apply { labelFor = language.id }, box(top = 18))
@@ -325,6 +327,7 @@ class NoteActivity : Activity() {
         val new = if (summary.isEmpty() && mood.isEmpty()) emptyList() else listOf(Memory(LocalDate.now().toString(), summary, mood))
         People.save(this, before.copy(
             name = name.text.toString().trim(), relationship = relationship.text.toString().trim(),
+            calls = calls.text.toString().trim().take(30),
             mix = chosenMix(), cards = made,
             memories = (before.memories + new).takeLast(MAX_MEMORIES), muted = false,
             lastCall = maxOf(before.lastCall, intent.getLongExtra(ENDED, 0)),

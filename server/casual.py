@@ -19,7 +19,8 @@ LANGUAGES = set(MIXES.values())
 LIKE_ME = """
 - My own answers above are the only guide to my style. Use the same words, short forms and amount of English. Don't add
   slang, filler or pet words that aren't in them.
-- Spoken, never like a book, a news reader or a translation.
+- Spoken, never like a book, a news reader or a translation. Write each word worn down the way the mouth says it at
+  home, endings swallowed and sounds run together, even where a careful writer would spell it in full.
 - Call them "you" the way they call me: तू, तुम or आप, তুই or তুমি, നീ or നിങ്ങൾ, நீ or நீங்க. Never switch."""
 # until then, and in any mix nobody has shown her
 PLAIN = """
@@ -27,6 +28,8 @@ PLAIN = """
   common words, short sentences. No slang, no pet words, nothing bookish either. When unsure of a word, take the plainest.
 - Call them "you" the way they call me. If you can't tell, use the respectful form."""
 
+SAY_AGAIN = re.compile(r"clear-?ஆ|தெளிவா|புரியல|திருப்பி சொல்ல|கே[டக]்?க மாட்ட|say (?:that|it) again|(?:can.?t|didn.?t) (?:hear|catch|get)|"
+                       r"വ്യക്തമായി|മനസ്സിലായില്ല|കേൾക്കുന്നില്ല|फिर से बोल|समझ नहीं|सुनाई नहीं|అర్థం కాలేదు|వినపడ|ಅರ್ಥ ಆಗ್ಲಿಲ್ಲ|বুঝতে পারি", re.I)
 MOST_LEARNED = 10  # lessons shown to the model at once: more would slow every reply
 
 
@@ -50,6 +53,8 @@ def lessons(mix: str, kind: str) -> list[dict]:
 def guide(mix: str, trying: list[dict] = ()) -> str:
     """What the model is told about this mix. [trying] are lessons being tested."""
     learned = [*trying, *lessons(mix, "example")][:MOST_LEARNED]
+    # "say it again" was right for one unclear moment. Shown on every turn, it becomes her answer to clear questions too
+    learned = [l for l in learned if not SAY_AGAIN.search(l["after"])]
     shown = "\n".join(f"Them: {l['before']} -> {l['after']}" for l in learned if l["before"])
     shown = f"\nWhat I would really say (closest to me, follow these first):\n{shown}" if shown else ""
     if not mix or mix == "English":
