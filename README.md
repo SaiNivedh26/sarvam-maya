@@ -95,6 +95,8 @@ The server and the app have separate secret keys. Anyone without one gets an emp
 - **Ups and downs**: the melody in your recording is widened a little before cloning, so it isn't flattened on the phone.
 - **Tone that moves**: every line's ups and downs are measured and widened to match everyday talk before it plays, following the tune the voice already chose.
 - **Louder and slower when it's needed**: when someone says "hello?" or that they can't hear, Maya repeats herself in fewer words, louder and slower, for the rest of the call.
+- **The name you use**: set what you call each person, such as Thatha, Acha or Sir, and Maya calls them that and nothing else.
+- **Finishes what she was saying**: if someone only says "mm" or "what?" over her, she says the line again instead of dropping it.
 - **Respect for elders**: grandparents, fathers and in-laws always get the respectful "you".
 - **Even speed, clear volume**: a rushed line is brought back to the speed you chose, and quiet lines are raised without cracking.
 - **Pauses where you'd breathe**: replies are punctuated for speaking, and a comma or full stop is a pause you can hear.
@@ -218,7 +220,7 @@ Pair once. When the tunnel address changes, the app finds the new one by itself.
 Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
 
 ```powershell
-.venv\Scripts\python.exe server\publish_app.py 0.9 "What is new"
+.venv\Scripts\python.exe server\publish_app.py 0.11 "What is new"
 ```
 
 ## Use

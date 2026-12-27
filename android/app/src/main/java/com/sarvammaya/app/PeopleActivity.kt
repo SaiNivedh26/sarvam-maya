@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
@@ -95,6 +96,11 @@ class PeopleActivity : Activity() {
         choose("Who they are to you", relationships, relationships.indexOf(f.relationship)) {
             People.save(this, f.copy(relationship = if (it == 0) "" else relationships[it]))
         }
+        val names = (callNames(f.relationship, f.mix.ifEmpty { Server.profile(this, "mix") }) + f.calls).filter { it.isNotEmpty() }.distinct()
+        val calls = listOf("Not set") + names + "Type it…"
+        choose("What you call them", calls, calls.indexOf(f.calls)) {
+            if (it == calls.lastIndex) typeName(f) else People.save(this, f.copy(calls = if (it == 0) "" else calls[it]))
+        }
         val mixes = mixChoices(f.mix)
         choose("How you talk with them", mixes, mixes.indexOf(f.mix)) {
             People.save(this, f.copy(mix = if (it == 0) "" else mixes[it]))
@@ -128,6 +134,14 @@ class PeopleActivity : Activity() {
         content.addView(pill("Delete everything about ${f.name}", CREAM, RED) {
             confirm("Delete ${f.name}, with every card and memory? This can’t be undone.") { People.delete(this, f.number) }
         }, box(top = 8))
+    }
+
+    private fun typeName(f: Friend) {
+        val typed = input("e.g. thatha, acha, sir", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        AlertDialog.Builder(this).setTitle("What you call them").setView(typed)
+            .setPositiveButton("Save") { _, _ ->
+                typed.text.toString().trim().take(30).let { if (it.isNotEmpty()) People.save(this, f.copy(calls = it)) }
+            }.setNegativeButton("Cancel", null).setOnDismissListener { render() }.show()
     }
 
     /** A drop-down with its label. Choosing redraws the page, so nothing on it holds the old value. */

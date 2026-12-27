@@ -210,8 +210,9 @@ async def test_lessons(lessons: list[dict]) -> int:
         prompt = SWAP.format(name=casual.language(l["mix"]), before=l["before"], after=l["after"])
         votes = await asyncio.gather(*(agrees(prompt, "Yes or no?", model) for model in (GRADER, assistant.MODEL, "gemma4")))
         yes = sum(votes)
-        passed += yes == len(votes)
-        await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "suggested" if yes == len(votes) else "rejected",
+        good = yes * 2 > len(votes)  # most of them: the owner still has the last word on it
+        passed += good
+        await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "suggested" if good else "rejected",
                                                        "wins": yes, "losses": len(votes) - yes})
 
     for name in {casual.language(l["mix"]) for l in waiting}:

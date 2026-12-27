@@ -34,7 +34,8 @@ UNFINISHED_LULL = 1.0  # when their last word shows there is more to come
 UNFINISHED = re.compile(r"(?:,|\b(?:and|but|so|because|then|um+|uh+)|(?<!\S)(?:ஆனா|அப்புறம்|அதனால|அதான்|வந்து|പക്ഷേ|പിന്നെ|और|लेकिन|पर|"
                         r"तो|मतलब|కానీ|అప్పుడు|ಆದ್ರೆ|ಆಮೇಲೆ|কিন্তু|আর|মানে))[\s.…]*$", re.I)
 ENOUGH_QUIET = 0.6  # seconds without a sound from them before Maya starts
-TALKED_OVER = 0.4  # seconds of their voice over hers before she stops and listens
+TALKED_OVER = 0.7  # an "ஆ" while she talks is not a wish to talk.
+# seconds of their voice over hers before she stops and listens
 PICK_UP = 2.5  # after a bare "mm", how long to leave the floor to them
 MOST_STRAIN = 2  # steps louder and slower she goes for someone who can't hear her
 MOST_PICK_UPS = 2  # in a row, so she never talks on alone
@@ -73,7 +74,9 @@ If they didn't get what I said (what?, huh?, புரியல, can't hear), pu
 simpler and shorter; never ask them to explain. Their lines are written down by a machine that mishears quiet speech: an
 odd word is often an everyday one that sounds like it, so say the line in your head, and if one ordinary question or
 remark clearly fits the sound and the talk, answer that. If their words still make no sense or sound like a TV or people
-nearby, don't guess: ask them to say it again, in three or four words. If they only say hello or ask whether I can hear,
+nearby, don't guess: ask them to say it again, in three or four words. Ask that only once: if one of my last few lines already
+asked, say something short and warm that fits instead. Never tell them to speak louder, slower or more clearly.
+A clear question is never unclear: when I don't know the answer, say it isn't fixed yet, never a made-up day or place. If they only say hello or ask whether I can hear,
 just answer that. Lines marked Heard may come from either of us.
 
 Say nothing about me that isn't given below: no invented events, dishes, places or news. Asked if I ate or what I'm
@@ -198,7 +201,7 @@ FILLERS = set("""ஆ ஆமா ஆமாம் ம் ம்ம் சரி ஓ
 
 # said when nothing, or not enough, came through
 HELLO = set("""hello hallo helo hey what huh pardon ஹலோ ஏ என்ன என்னது ஹலோ ഹലോ ഏ എന്ത് എന്താ हेलो हैलो हलो क्या హలో ఏంటి ఏమిటి ಹಲೋ ಏನು হ্যালো কী কি""".split())
-CANT_HEAR = re.compile(r"(?:can.?t|cannot|not|don.?t)\s+hear|not audible|speak up|louder|கே[டக]்?கல(?!ா)|கேட்கவில்ல|கேக்க மாட்ட|சத்தமா|കേൾക്കുന്നില്ല|"
+CANT_HEAR = re.compile(r"(?:can.?t|cannot|not|don.?t)\s+hear|not audible|speak up|louder|கே[டக]்?கல(?!ா)|கேட்கவில்ல|கேக்க மாட்ட|கே[டக]்?கவே முடிய|சத்தமா|(?:சவுண்ட|சத்த)\S*\s+(?:ரொம்ப\s+)?கம்மி|ஒன்னும் வரல|കേൾക്കുന്നില്ല|"
                        r"കേൾക്കാൻ വയ്യ|ഉറക്കെ|सुनाई नहीं|आवाज़? नहीं|ज़?ोर से|వినపడ|వినిపించ|ಕೇಳಿಸ್ತಿಲ್ಲ|ಕೇಳ್ತಿಲ್ಲ|শুনতে পা", re.I)
 
 
@@ -229,8 +232,13 @@ def is_echo(heard: str, said: str) -> bool:
 
 def as_chat(lines: list[str]) -> list[dict]:
     """The call as real back-and-forth turns, which flows better than one block of transcript."""
-    turns = []
-    for line in lines[-12:]:
+    turns, lines = [], lines[-12:]
+    said = lines[-1].partition(": ")[2] if lines else ""
+    if len(said.split()) >= 2 and not (missed_it(said) or only_filler(said)):
+        # once they say something real, the hellos and mms before it only make it look unclear
+        mine = max((i for i, l in enumerate(lines) if l.startswith("You: ")), default=-1)
+        lines = lines[:mine + 1] + [l for l in lines[mine + 1:-1] if not (missed_it(x := l.partition(": ")[2]) or only_filler(x))] + lines[-1:]
+    for line in lines:
         who, _, text = line.partition(": ")
         role = "assistant" if who == "You" else "user"
         if who == "Heard":
@@ -299,11 +307,21 @@ KIN = {
 }
 
 
+def kin_of(calls: str) -> str:
+    """Which family word this is, so that thatha and தாத்தா are the same."""
+    return next((k for k, group in KIN.items() if calls and calls.lower() in group.split()), "")
+
+
 def ease_names(line: str, lines: list[str]) -> str:
     """What we call them, at most once in a line and not again for the next six: saying it every time is no respect."""
-    who = person.get("relationship", "").lower()
-    kin = next((k for k in ("grand", "mother", "father") if k in who), "other")
-    words = {*KIN[kin].split(), *(w for w in person.get("name", "").split() if len(w) > 2 and w.isalpha())}
+    who, calls = person.get("relationship", "").lower(), person.get("calls", "")
+    kin = kin_of(calls) or next((k for k in ("grand", "mother", "father") if k in who), "other")
+    if calls:  # any other name for them, said to their face, is wrong
+        wrong = {w for k, group in KIN.items() for w in group.split() if k != kin} | {w for w in person.get("name", "").split() if len(w) > 2}
+        wrong -= {*calls.split(), calls.lower(), *KIN[kin].split()}
+        line = re.sub(rf"(?:^|(?<=[,.!?।]))\s*(?:{'|'.join(map(re.escape, sorted(wrong, key=len, reverse=True)))})\s*(?=[,.!?।]|$)", "", line, flags=re.I)
+        line = re.sub(r"[,\s]+([,.!?।])", r"\1", line).lstrip(" ,.!?।").rstrip(" ,") or line
+    words = {*([calls] if calls else []), *KIN[kin].split(), *(w for w in person.get("name", "").split() if len(w) > 2 and w.isalpha())}
     called = re.compile(rf"(?:,\s*)?(?<![^\s\"'(,.!?।])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True)))})(?=[\s,.!?।]|$)", re.I)
     left = 0 if any(called.search(l) for l in [l for l in lines if l.startswith("You: ")][-6:]) else 1
 
@@ -362,7 +380,7 @@ def set_person(msg: dict) -> None:
     person.clear()
     person.update(
         name=text(msg.get("name"), 60), relationship=text(msg.get("relationship"), 80),
-        mix=text(msg.get("mix"), 80), examples=str(msg.get("examples") or "")[:MOST_EXAMPLES],
+        calls=text(msg.get("calls"), 30), mix=text(msg.get("mix"), 80), examples=str(msg.get("examples") or "")[:MOST_EXAMPLES],
         call=text(msg.get("call"), 36) if re.fullmatch(r"[0-9a-f-]{36}", str(msg.get("call"))) else "",
         memories=[f"{text(m.get('date'), 10)}: {text(m.get('summary'), 300)}"
                   + (f" They seemed {m['feeling']}." if m.get("feeling") in FEELINGS else "")
@@ -381,15 +399,18 @@ close form to me. Never call them the way husband and wife call each other (எ�
 def build_context(profile: dict, lines: list[str]) -> str:
     who = person.get("relationship") or profile.get("relationship") or "not said"
     tone = tone_for(who)
-    if person.get("name"):
+    calls = person.get("calls", "")
+    if person.get("name"):  # a contact's name isn't always what they are called
         who = f"{person['name']}, {who}"
+    if calls:
+        tone = f"{tone}. I call them {calls}, written in the script of my mix. Never call them anything else".lstrip(". ")
     # the person's own mix and its examples go together; otherwise the owner's default
     spoken = person if person.get("mix") else profile
     return (f"Today: {date.today():%A} {date.today()}\n"
             f"Who I'm talking to: {who}\n"
             f"My interests (use only if it fits): {profile.get('interests') or 'not said'}\n"
             + (f"How to talk to them: {tone}\n" if tone else "")
-            + (ELDER if ELDERS.search(who) else "")
+            + (ELDER if ELDERS.search(who) or kin_of(calls) in ("grand", "father") or calls.lower() in ("sir", "madam") else "")
             + f"How to speak: {speak_as(spoken.get('mix', ''))}\n"
             f"Examples of how I talk: {profile.get('style') or 'none given'}\n"
             + (f"How I answer, in this mix:\n{spoken['examples']}\n" if spoken.get("examples") else "") + "\n"
@@ -459,6 +480,8 @@ class Assistant:
         self.picks = 0  # times she picked the talk up by herself since they last said something
         self._playing_from, self._sent = 0.0, 0  # when this line started playing, and how much of it was sent
         self.on_cut = None  # told what was really said of a line that was cut off
+        self.unfinished = ""  # a line they made a sound over, still to be said
+        self._again = False  # whether the line playing is one being finished
         self.strain = 0  # how often they couldn't hear her, up to [MOST_STRAIN]
         self.rates: list[float] = []  # how fast they talk, in beats a second
 
@@ -498,7 +521,7 @@ class Assistant:
         filler = only_filler(event["text"])
         if self.speaking and self.auto and len(event["text"].split()) >= 2 and not filler:
             self._cut()  # they are talking over her: let them
-        if self._suggest_task:
+        if self._suggest_task and not (filler and self.auto):  # an "mm" after a question doesn't take the question back
             self._suggest_task.cancel()
         self.began = self.began or time.monotonic()
         if event["final"]:
@@ -515,7 +538,15 @@ class Assistant:
             if not self.auto:
                 self.turns += 1
                 self._suggest_task = asyncio.create_task(self._suggest(LULL))
-            elif not (filler and self.answered) or asked(self.lines):
+            elif self.unfinished and not (filler or missed_it(event["text"])):
+                self.unfinished = ""  # real words: answer those instead
+                self.turns, self.picks = self.turns + 1, 0
+                self._suggest_task = asyncio.create_task(self._reply())
+            elif self.unfinished:
+                self._finish_line()
+            elif filler and self._suggest_task and not self._suggest_task.done():
+                pass  # the answer to what they said before it is on its way
+            elif not (filler and self.answered == self.turns) or asked(self.lines):
                 self.turns, self.picks = self.turns + 1, 0
                 self._suggest_task = asyncio.create_task(self._reply())
             elif not self.speaking:  # an "mm" leaves the floor open: they may go on, so give them time
@@ -533,6 +564,7 @@ class Assistant:
             return
         log.info("stopped to listen")
         said = self._heard_of_line()
+        self.unfinished = "" if self._again or not said.endswith("–") else self.saying
         self._cut_task = asyncio.create_task(self.stop())
         mine = [i for i, l in enumerate(self.lines) if l.startswith("You: ")]
         if mine and self.lines[mine[-1]] == f"You: {self.saying}":
@@ -542,7 +574,33 @@ class Assistant:
         elif said:
             self.lines.append(f"You: {said}")
         if not self._suggest_task or self._suggest_task.done():
-            self._pick_up()  # it may have been a cough. Real words cancel this
+            if self.unfinished:
+                self._finish_line()
+            else:
+                self._pick_up()  # it may have been a cough. Real words cancel this
+
+    def _finish_line(self):
+        """They only made a sound over her, or didn't catch it, so what she was saying still stands: say it once more."""
+        line = self.unfinished
+        if self._suggest_task:
+            self._suggest_task.cancel()
+
+        async def again():
+            if self._cut_task:
+                await asyncio.wait([self._cut_task])
+            for _ in range(200):
+                await asyncio.sleep(0.02)
+                if self.ear.quiet >= ENOUGH_QUIET:
+                    break
+            if not self.auto or self.speaking:
+                return
+            self._speak_task, self._suggest_task = asyncio.current_task(), None
+            self.speaking, self._again, self.saying, self.answered = True, True, line, self.turns
+            self.unfinished = ""
+            self.ear.burst, self._playing_from, self._sent = 0.0, time.monotonic(), 0
+            log.info("finishing the line they talked over")
+            await self._speak(line)
+        self._suggest_task = asyncio.create_task(again())
 
     def _heard_of_line(self) -> str:
         """The part of the line that had been played, judged by time."""
@@ -640,6 +698,7 @@ class Assistant:
             # from here new speech no longer cancels the reply; only talking over her or Stop AI does
             self._speak_task, self._suggest_task = asyncio.current_task(), None
             self.speaking, self.answered = True, turns
+            self.unfinished, self._again = "", False
             self.ear.burst, self._playing_from, self._sent = 0.0, time.monotonic(), 0
             if feeling != self.feeling:
                 self.feeling = feeling

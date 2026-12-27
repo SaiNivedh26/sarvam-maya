@@ -185,7 +185,7 @@ object Server {
         val friend = People.find(context, number) ?: Friend("", PhoneBook.nameOf(context, number).orEmpty())
         val mix = friend.mix.ifEmpty { profile(context, "mix") }
         socket?.send(
-            JSONObject().put("type", "person").put("call", Join.callId).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
+            JSONObject().put("type", "person").put("call", Join.callId).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship).put("calls", friend.calls)
                 .put("memories", writeMemories(friend.memories.takeLast(6)))
                 .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked && it.kind != "do" })).toString()
         )

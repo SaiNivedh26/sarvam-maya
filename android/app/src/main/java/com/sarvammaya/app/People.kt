@@ -33,6 +33,8 @@ data class Friend(
     val number: String,
     val name: String = "",
     val relationship: String = "",
+    /** What the owner says to their face: thatha, acha, sir. Often not the name they are saved under. */
+    val calls: String = "",
     /** How the owner talks with them. Empty means the owner's usual mix. */
     val mix: String = "",
     val cards: List<Card> = emptyList(),
@@ -97,7 +99,7 @@ object People {
             for (key in all.keys()) {
                 val o = all.getJSONObject(key)
                 found[key] = Friend(
-                    o.getString("number"), o.optString("name"), o.optString("relationship"),
+                    o.getString("number"), o.optString("name"), o.optString("relationship"), o.optString("calls"),
                     o.optString("mix").ifEmpty { mixFromCode(o.optString("language")) },
                     readCards(o.getJSONArray("cards")),
                     o.optJSONArray("memories")?.let { m -> List(m.length()) { readMemory(m.getJSONObject(it)) } }.orEmpty(),
@@ -114,7 +116,7 @@ object People {
     private fun store(context: Context) {
         val all = JSONObject()
         loaded(context).forEach { (key, f) ->
-            all.put(key, JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship)
+            all.put(key, JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship).put("calls", f.calls)
                 .put("mix", f.mix).put("cards", writeCards(f.cards))
                 .put("memories", writeMemories(f.memories)).put("lastCall", f.lastCall).put("muted", f.muted))
         }
