@@ -251,7 +251,7 @@ class NoteActivity : Activity() {
         val audio = clip
         if (audio == null) body.addFormDataPart("text", typed.text.toString().trim())
         else body.addFormDataPart("file", "note.wav", audio.toRequestBody("audio/wav".toMediaType()))
-        val request = Server.request(this, "/notes").post(body.build()).build()
+        val request = Server.request("/notes").post(body.build()).build()
         step = Step.WORKING
         failed = false
         say("Maya is writing…")

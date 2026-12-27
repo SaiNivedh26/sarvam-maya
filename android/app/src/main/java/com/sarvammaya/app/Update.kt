@@ -26,9 +26,9 @@ object Update {
 
     /** Looks at most every ten minutes, unless [now]. */
     fun check(activity: Activity, now: Boolean = false, done: (NewVersion?) -> Unit) {
-        if (!Cloud.ready(activity) || (!now && System.currentTimeMillis() - checkedAt < 600_000)) return done(found)
+        if (!now && System.currentTimeMillis() - checkedAt < 600_000) return done(found)
         checkedAt = System.currentTimeMillis()
-        Cloud.ask(activity, Cloud.request(activity, "/app/latest")) { result ->
+        Cloud.ask(activity, Server.request("/app/latest")) { result ->
             result.onSuccess {
                 found = NewVersion(it.getInt("code"), it.getString("name"), it.getString("notes"), it.getLong("size"), it.getString("sha256"))
                     .takeIf { v -> v.code > BuildConfig.VERSION_CODE }
@@ -77,7 +77,7 @@ object Update {
     /** To a file, and only kept if it is exactly the build that was published. */
     private fun download(app: Context, update: NewVersion, file: File) {
         val digest = MessageDigest.getInstance("SHA-256")
-        Server.http.newCall(Cloud.request(app, "/app/${update.code}").build()).execute().use { res ->
+        Server.http.newCall(Server.request("/app/${update.code}").build()).execute().use { res ->
             check(res.isSuccessful) { "The update didn’t download." }
             file.outputStream().use { out ->
                 val chunk = ByteArray(65536)

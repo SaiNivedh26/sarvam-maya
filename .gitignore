@@ -30,3 +30,10 @@ voice-samples/
 # Cloudflare
 node_modules/
 .wrangler/
+
+# Google sign-in client
+gcp-oauth/
+client_secret*.json
+
+# local test values of the Worker
+.dev.vars*

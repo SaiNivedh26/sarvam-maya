@@ -4,7 +4,6 @@ import android.os.Handler
 import android.os.Looper
 import android.telecom.Call
 
-private val MAYA_DIGITS = BuildConfig.TWILIO_NUMBER.filter { it.isDigit() }.takeLast(10) // from .env
 
 /** The phone calls, shared by the service and the screen. */
 object Calls {
@@ -23,7 +22,7 @@ object Calls {
 
     fun isMaya(c: Call) = isMaya(digits(c))
 
-    fun isMaya(number: String) = number.filter(Char::isDigit).endsWith(MAYA_DIGITS)
+    fun isMaya(number: String) = Account.maya.takeLast(10).let { it.length == 10 && number.filter(Char::isDigit).endsWith(it) }
 
     fun isConference(c: Call) =
         c.children.isNotEmpty() || c.details?.hasProperty(Call.Details.PROPERTY_CONFERENCE) == true

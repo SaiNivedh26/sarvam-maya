@@ -51,7 +51,10 @@ object Suggestions {
 
 private const val BEAT_MS = 5_000L
 
-/** The WebSocket to our own server, which holds all the keys. */
+/** The server's own words for why not. */
+class Refused(val code: Int, message: String) : IllegalStateException(message)
+
+/** The line to Maya's server, which holds all the keys. */
 object Server {
     var status = "Not connected"
         private set
@@ -65,31 +68,25 @@ object Server {
 
     private fun prefs(context: Context) = context.getSharedPreferences("server", Context.MODE_PRIVATE)
 
-    fun url(context: Context): String = prefs(context).getString("url", "") ?: ""
+    /** A request to our server as the person who is signed in. */
+    fun request(path: String): Request.Builder = Request.Builder().url(BuildConfig.SERVER + path).header("Authorization", "Bearer ${Account.token}")
 
-    /** An authorised request to our server. */
-    fun request(context: Context, path: String): Request.Builder = Request.Builder()
-        .url((url(context).ifEmpty { "http://not-paired.invalid" }) + path)
-        .header("Authorization", "Bearer ${prefs(context).getString("token", "")}")
-
-    /** The body of a reply. Throws IllegalStateException with the server's own words if it refused. */
+    /** The body of a reply. Throws [Refused] with the server's own words if it said no. */
     fun fetch(request: Request): ByteArray = http.newCall(request).execute().use { res ->
         val body = res.body!!.bytes()
-        check(res.isSuccessful) {
-            runCatching { JSONObject(String(body)).getString("detail") }.getOrDefault("Server error ${res.code}")
+        if (!res.isSuccessful) {
+            if (request.header("Authorization") == "Bearer ${Account.token}") main.post { Account.refused(res.code) }
+            throw Refused(res.code, runCatching { JSONObject(String(body)).getString("detail") }.getOrDefault("Server error ${res.code}"))
         }
         body
     }
 
-    fun save(context: Context, url: String, token: String) {
-        val editor = prefs(context).edit().putString("url", url.trimEnd('/'))
-        if (token.isNotEmpty()) editor.putString("token", token)
-        editor.apply()
+    /** Hang up on the server: nobody is signed in any more. */
+    fun drop() {
         socket?.cancel()
         socket = null
         connected = false
-        status = "Not connected"
-        connect(context)
+        update("Signed out")
     }
 
     /** The server has answered on this connection. */
@@ -139,11 +136,26 @@ object Server {
 
     fun profile(context: Context, key: String): String = prefs(context).getString(key, "") ?: ""
 
-    fun saveProfile(context: Context, key: String, value: String) = prefs(context).edit().putString(key, value).apply()
+    /** What is changed here follows the owner to their other phones. */
+    fun saveProfile(context: Context, key: String, value: String) {
+        if (value == profile(context, key)) return
+        prefs(context).edit().putString(key, value).putLong("at_$key", System.currentTimeMillis()).apply()
+        Books.soon(context)
+    }
+
+    private fun shared(key: String) = key == "mix" || key == "owner" || key.startsWith("examples_")
+
+    fun settings(context: Context): Map<String, Dated> = prefs(context).all.filterKeys(::shared)
+        .mapValues { Dated(it.value as String, prefs(context).getLong("at_${it.key}", 0)) }
+
+    fun replaceSettings(context: Context, settings: Map<String, Dated>) {
+        prefs(context).edit().clear().apply { settings.forEach { (key, s) -> putString(key, s.value).putLong("at_$key", s.at) } }.apply()
+        sendProfile(context)
+    }
 
     /** The owner's usual mix, or one of their own in words. */
     fun saveMix(context: Context, mix: String) {
-        prefs(context).edit().putString("mix", mix).apply()
+        saveProfile(context, "mix", mix)
         sendProfile(context)
     }
 
@@ -155,16 +167,16 @@ object Server {
     }
 
     fun saveExamples(context: Context, mix: String, answers: List<String>) {
-        prefs(context).edit().putString("examples_$mix", answers.joinToString("\n") { it.replace("\n", " ").trim() }).apply()
+        saveProfile(context, "examples_$mix", answers.joinToString("\n") { it.replace("\n", " ").trim() })
         sendProfile(context)
     }
 
     /** One answer, here and in the private store. */
     fun saveAnswers(context: Context, mix: String, answers: List<String>) {
         saveExamples(context, mix, answers)
-        if (!Cloud.ready(context)) return
+        if (!Account.ready) return
         val all = JSONArray(SITUATIONS.zip(answers).map { (moment, text) -> JSONObject().put("moment", moment).put("text", text) })
-        val request = Cloud.request(context, "/answers").put(Cloud.body(JSONObject().put("mix", mix).put("answers", all))).build()
+        val request = Server.request("/answers").put(Cloud.body(JSONObject().put("mix", mix).put("answers", all))).build()
         kotlin.concurrent.thread { runCatching { fetch(request) } }
     }
 
@@ -199,19 +211,9 @@ object Server {
         } else if (wasFrozen()) {
             return renew(app)
         }
-        val url = url(app)
-        if (socket != null || url.isEmpty()) return
-        val request = try {
-            Request.Builder()
-                .url("$url/app")
-                .header("Authorization", "Bearer ${prefs(app).getString("token", "")}")
-                .build()
-        } catch (e: IllegalArgumentException) {
-            update("Bad server address")
-            return
-        }
+        if (socket != null || !Account.ready) return
         update("Connecting…")
-        socket = http.newWebSocket(request, object : WebSocketListener() {
+        socket = http.newWebSocket(request("/app").build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = ui(webSocket) {
                 // the server replays the current call, so start clean
                 Transcripts.clear()
@@ -220,6 +222,7 @@ object Server {
                 session++
                 tries = 0
                 sendProfile(app)
+                Books.soon(app) // another phone may have changed something
                 if (Join.step != Join.Step.IDLE) sendPerson(app)
                 update("Connected")
                 Join.onConnected()
@@ -239,9 +242,7 @@ object Server {
                     Suggestions.feeling = msg.getString("value")
                     Calls.changed()
                 } else if (msg.getString("type") == "maya") {
-                    Join.onServer(msg.getString("state"))
-                } else if (msg.getString("type") == "cloud") {
-                    Cloud.save(app, msg.getString("url"), msg.getString("key"))
+                    Join.onServer(msg.getString("state"), msg.optString("why"))
                 } else if (msg.getString("type") == "receipt") {
                     Receipts.arrived(msg)
                 } else {
@@ -250,37 +251,26 @@ object Server {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
-                lost(webSocket, "Server refused the connection ($code)")
+                lost(webSocket, "Lost the connection", if (code == 4403) 403 else 0)
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
-                lost(webSocket, "Server unreachable")
+                lost(webSocket, "Can’t reach Maya", response?.code ?: 0)
 
-            private fun lost(webSocket: WebSocket, why: String) = ui(webSocket) {
+            private fun lost(webSocket: WebSocket, why: String, code: Int) = ui(webSocket) {
                 socket = null
                 connected = false
                 update(why)
+                Account.refused(code)
                 main.postDelayed({ connect(app) }, if (tries++ < 3) 500 else 3000)
-                findAgain(app)
             }
         })
     }
 
     private var tries = 0
-    private var askedAt = 0L
-
-    /** The server's address changes when it restarts. It leaves the new one in the private store. */
-    private fun findAgain(app: Context) {
-        if (!Cloud.ready(app) || System.currentTimeMillis() - askedAt < 10_000) return
-        askedAt = System.currentTimeMillis()
-        kotlin.concurrent.thread {
-            val found = runCatching { JSONObject(String(fetch(Cloud.request(app, "/server").build()))).getString("url") }.getOrNull()
-            main.post { if (!found.isNullOrEmpty() && found.startsWith("https://") && found != url(app)) save(app, found, "") }
-        }
-    }
 
     private fun ui(from: WebSocket, block: () -> Unit) {
         main.post { if (from === socket) block() }

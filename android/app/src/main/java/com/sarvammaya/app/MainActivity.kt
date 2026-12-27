@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.telecom.Call
@@ -58,6 +57,7 @@ class MainActivity : Activity() {
     private lateinit var hangUp: Button
     private var shownChoices = listOf<String>()
     private var shownFull: Boolean? = null
+    private var leaving = false
 
     private val roles by lazy { getSystemService(RoleManager::class.java) }
 
@@ -87,9 +87,9 @@ class MainActivity : Activity() {
         Calls.onChange = ::render
         Server.connect(this)
         render()
-        if (Calls.state() != null) return
+        if (Calls.state() != null || !Account.ready) return
         home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
-        // once, as soon as this phone knows its server and is the phone app. Later it is under My voice
+        // once, as soon as someone is signed in and this is the phone app. Later it is under My voice
         if (roles.isRoleHeld(RoleManager.ROLE_DIALER) && SetupActivity.needed(this)) {
             SetupActivity.offered(this)
             startActivity(Intent(this, SetupActivity::class.java))
@@ -100,6 +100,7 @@ class MainActivity : Activity() {
         home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
 
     override fun onPause() {
+        leaving = false
         Calls.onChange = {}
         super.onPause()
     }
@@ -110,11 +111,6 @@ class MainActivity : Activity() {
             HANG_UP -> Calls.hangUp()
             Intent.ACTION_DIAL -> intent.data?.takeIf { it.scheme == "tel" }?.let { home.type(it.schemeSpecificPart.filter { c -> c.isDigit() || c == '+' }) }
         }
-        // debug builds only: lets the developer pair over adb
-        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val url = intent.getStringExtra("url")
-        val token = intent.getStringExtra("token")
-        if (debuggable && url != null && token != null) Server.save(this, url, token)
     }
 
     private fun ringingScreen(): View {
@@ -249,7 +245,7 @@ class MainActivity : Activity() {
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             minHeight = dp(44)
             setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener { if (Calls.state() == null) startActivity(Intent(this@MainActivity, ServerActivity::class.java)) }
+            setOnClickListener { if (Calls.state() == null) startActivity(Intent(this@MainActivity, AccountActivity::class.java)) }
         }
         chips += chip
         return row(start).apply {
@@ -272,8 +268,12 @@ class MainActivity : Activity() {
         home.view.show(!inCall)
         ringing.show(isRinging)
         talking.show(inCall && !isRinging)
-        chips.forEach { it.text = "Server: ${Server.status}" }
-        if (!inCall) return
+        chips.forEach { it.text = "Maya: ${Server.status}" }
+        if (!inCall) {
+            // calls always work, but the rest is for people the admin allows
+            if (!Account.ready && !leaving) SignInActivity.open(this).also { leaving = true }
+            return
+        }
 
         val shown = Calls.number().let { People.nameOf(this, it) }
         if (isRinging) {

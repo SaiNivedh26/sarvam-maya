@@ -19,7 +19,7 @@ and replies or suggests what to say next in your own cloned voice.
 - **Suggestions**: tap **Talk myself** to take over and pick from three suggested lines.
 - **How they seem**: the call screen shows the other person's mood, and replies adapt to it.
 - **Stop AI**: cuts off speech immediately.
-- **Works without a cable**: the app reaches the server over any internet, and reconnects by itself after the phone puts it to sleep.
+- **Works anywhere**: Maya runs online, so the phone only needs internet. The app reconnects by itself after the phone puts it to sleep.
 
 **People**
 
@@ -51,8 +51,16 @@ and replies or suggests what to say next in your own cloned voice.
 - **Where you'd pause**: tap the words you'd pause after, hear it, and she places her pauses the same way.
 - **Native check**: hand the phone to a native speaker, who scores her replies mixed with your real answers without knowing which is which. A language passes with three people at 4 of 5 or more.
 
+**Accounts**
+
+- **Sign in with Google**: each person has their own profile, voice, people, calls and lessons, and sees nobody else's.
+- **By invitation**: only people the admin allows get in. Everyone else is told to contact the admin.
+- **Your things follow you**: sign in on another phone and your people, notes, answers and voice are there.
+- **Admin dashboard**: allow, block or delete people, set the number Maya rings for each, verify their phone, and see what is left on the phone line. It never shows what anyone said.
+
 **Updates**
 
+- **A download page**: get the app from Maya's own page, with its checksum.
 - **From inside the app**: Maya notices a new version, asks, checks the download and installs it.
 
 ## Flow diagram
@@ -63,14 +71,18 @@ From setting up your voice, through a live call, to what Maya learns afterwards:
 
 ## How it works
 
-The Kotlin app talks to a Python server, which connects the call's audio from Twilio to Sarvam's speech to text,
+The Kotlin app talks to a Cloudflare Worker, which connects the call's audio from Twilio to Sarvam's speech to text,
 language models and voice cloning.
 
 Replies are written by `deepseekv4.1-flash-1214` on Sarvam and streamed as 8 kHz audio into the call.
-API keys stay on the computer running the server.
+Every person has their own Durable Object, which holds their settings and runs their live call. Calls, lessons and people
+are kept in D1, recordings and app versions in R2. It all fits Cloudflare's free plan.
 
-Calls, recordings, lessons and app versions are kept in a private Cloudflare Worker with D1 and R2 (`cloud/`).
-The server and the app have separate secret keys. Anyone without one gets an empty 404 and is rate limited.
+- **Keys** are Worker secrets. None of them is in the app or this repository.
+- **Google** confirms who someone is, for this app only. The Worker then gives the phone its own sign-in and keeps only a hash of it.
+- **Access** is checked on every request, so blocking someone works at once, even with the app open.
+- **Twilio** requests must carry a valid signature, and a call's sound can connect only once, with a ticket that lasts two minutes.
+- **The dashboard** has its own password, a limit on tries and a sign-in that ends after 12 hours.
 
 ### Learning to talk casually
 
@@ -99,16 +111,18 @@ The server and the app have separate secret keys. Anyone without one gets an emp
 - **Finishes what she was saying**: if someone only says "mm" or "what?" over her, she says the line again instead of dropping it.
 - **Respect for elders**: grandparents, fathers and in-laws always get the respectful "you".
 - **Even speed, clear volume**: a rushed line is brought back to the speed you chose, and quiet lines are raised without cracking.
+- **Faster, same tone**: speeding her up doesn't change her pitch, and every line stays close to her usual voice.
 - **Pauses where you'd breathe**: replies are punctuated for speaking, and a comma or full stop is a pause you can hear.
-- **Overlapping steps**: she starts writing and voicing a reply while the other person is finishing, and drops it if they go on.
+- **Overlapping steps**: a second, quicker listener lets her start writing and voicing a reply before their words are confirmed, and she drops it if they said something else or go on.
+- **No long silences**: her voices are warmed up before the calls merge, and a request that hangs is asked again at once.
 - **Pace**: speech runs at 1.15 times normal speed and shifts slightly with the other person's mood.
 - **One accent for the whole call**, chosen from the language mix.
 
 | Folder | Contents |
 | --- | --- |
-| `server/` | FastAPI server: Twilio webhooks, media stream, app socket, replies, notes, voice cloning |
-| `cloud/` | Cloudflare Worker, database schema and a check that it refuses strangers |
+| `worker/` | Cloudflare Worker: live calls, replies, voice, learning, accounts, dashboard and download page |
 | `android/` | Kotlin app |
+| `server/`, `cloud/` | The earlier version, which runs on your own computer |
 
 ## Progress
 
@@ -125,18 +139,19 @@ How Maya has grown, from the point of view of someone using her:
 | **After a call** | A blank note to fill in | A printed receipt with the summary and what to do next |
 | **Answering** | A long quiet gap before each reply | Replies while the conversation is still warm |
 | **Getting better** | The same wording every time | Learns from your spoken corrections and shows what changed |
+| **Where she runs** | On one computer that had to stay on | Online, for everyone you invite |
+| **A new phone** | Set up from scratch | Sign in and carry on |
 | **Getting started** | Typed each person in | Picks up your phone's contacts and recent calls |
 
 ## Requirements
 
 - Python 3.12
 - JDK 21, Gradle 9.2 and the Android SDK (platform 34)
-- An Android 12+ phone with USB debugging
+- An Android 12+ phone
 - A Sarvam API key
-- A Twilio account with a voice number, your mobile as a verified or callable number,
-  and voice permission for your country
-- A Cloudflare account, and Node 22.19+ for `wrangler`
-- `cloudflared` saved as `tools/cloudflared.exe`
+- A Twilio account with a voice number and voice permission for your country
+- A Cloudflare account (the free plan is enough), and Node 22.19+ for `wrangler`
+- A Google Cloud project with an OAuth client of type Android, for the package `com.sarvammaya.app` and the SHA-1 of your signing key
 
 ## Setup
 
@@ -147,107 +162,65 @@ sarvam_api_key=...
 twilio_sid=...
 twilio_auth_token=...
 twilio_number=+1XXXXXXXXXX
-target_number=+91XXXXXXXXXX
-maya_cloud_url=<your Worker's address>
-maya_cloud_server_key=<long random text>
-maya_cloud_app_key=<another long random text>
+maya_app_url=<your Worker's address>
 ```
 
-`target_number` is your own mobile, the only number the server calls.
-
-Install the server's packages:
+Put the OAuth client's JSON file in `gcp-oauth/`. Git ignores both.
 
 ```powershell
 python -m venv .venv
 ```
 
 ```powershell
-.venv\Scripts\python.exe -m pip install -r server\requirements.txt pytest httpx
+.venv\Scripts\python.exe -m pip install python-dotenv httpx
 ```
 
-Set up the private store from `cloud/`. Create the database and bucket, put the database id in `wrangler.jsonc`,
-and give the Worker the same two keys as `.env`:
+Create the database and the file store from `worker/`, and put the database id in `wrangler.jsonc`:
 
 ```powershell
-npx wrangler d1 create maya-db
-```
-
-```powershell
-npx wrangler r2 bucket create maya-files
+npx wrangler d1 create maya-app
 ```
 
 ```powershell
-npx wrangler d1 execute maya-db --remote --file schema.sql
-```
-
-```powershell
-npx wrangler deploy
-```
-
-```powershell
-npx wrangler secret put SERVER_KEY
-```
-
-```powershell
-npx wrangler secret put APP_KEY
+npx wrangler r2 bucket create maya-app-files
 ```
 
 ## Run
 
-Start the tunnel and server. This also points the Twilio number at the server.
+Put Maya online. The first time, this also makes the dashboard's username and password and saves them in `.env`:
 
 ```powershell
-.venv\Scripts\python.exe -X utf8 server\run.py
+.venv\Scripts\python.exe worker\deploy.py
 ```
 
-Build the app (set `sdk.dir` in `android/local.properties` or set `ANDROID_HOME`):
+Build the app and offer it on the download page and to every phone that has it (`GRADLE` is the path to Gradle if it isn't on `PATH`):
 
 ```powershell
-gradle -p android :app:assembleDebug
+.venv\Scripts\python.exe worker\publish.py 0.12 "What is new"
 ```
 
-Install it:
-
-```powershell
-adb install -r android\app\build\outputs\apk\debug\app-debug.apk
-```
-
-Pair it on the app's **Server** page. The address is in `server/data/public_url` and the token in `.pairing_token`.
-Both stay on your computer and are ignored by Git.
-
-Pair once. When the tunnel address changes, the app finds the new one by itself.
-
-Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
-
-```powershell
-.venv\Scripts\python.exe server\publish_app.py 0.11 "What is new"
-```
+Then open `/admin` on your Worker's address, and allow people with their Google email and phone number.
+On a Twilio trial account, tap **Verify phone** once for each person.
 
 ## Use
 
-1. In the app, tap **Make Maya my phone app**.
+1. Download the app from your Worker's address, sign in with Google, and tap **Make Maya my phone app**.
 2. Answer the ten questions out loud in a quiet room, the way you would on the phone. To do it again or add a mix, open **My voice**.
 3. Tap **Hear her** to check how she sounds. You can also record a take of 10 to 15 seconds under **My voice**.
 4. Tap **People**, then **From your phone**, to add someone. Set who they are to you and how you talk with them.
 5. Make or answer a call. Maya joins it by herself; tap **Talk myself** to take over.
 6. Afterwards, keep the receipt, and open **Feedback loop** to correct anything she said.
 
-To restore the Twilio number's earlier webhook:
-
-```powershell
-.venv\Scripts\python.exe server\run.py --restore
-```
-
 ## Tests
 
 ```powershell
-.venv\Scripts\python.exe -m pytest server
+node --test worker/test/
 ```
 
 ```powershell
-.venv\Scripts\python.exe cloud\check.py
+.venv\Scripts\python.exe worker\check.py
 ```
 
 ```powershell
-gradle -p android :app:testDebugUnitTest
+gradle -p android :app:testReleaseUnitTest
 ```

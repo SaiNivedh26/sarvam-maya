@@ -1,0 +1,18 @@
+{
+  "name": "maya",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false }, // request logs would hold call ids
+  "durable_objects": { "bindings": [{ "name": "USERS", "class_name": "User" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["User"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "maya-app", "database_id": "cbed980c-3774-4e50-a67a-713d033ef6b3" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "maya-app-files" }],
+  "ratelimits": [
+    { "name": "STRANGERS", "namespace_id": "7401", "simple": { "limit": 20, "period": 60 } },
+    { "name": "LOGINS", "namespace_id": "7402", "simple": { "limit": 5, "period": 60 } }
+  ]
+  // secrets, set by deploy.py from .env: ADDRESS, SARVAM_KEY, TWILIO_SID, TWILIO_TOKEN, TWILIO_NUMBER, GOOGLE_CLIENT,
+  // ADMIN_USER, ADMIN_PASSWORD, PUBLISH_KEY
+}
