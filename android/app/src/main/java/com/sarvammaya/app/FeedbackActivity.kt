@@ -104,17 +104,17 @@ class FeedbackActivity : Activity() {
     }
 
     private fun load() {
-        if (!Cloud.ready(this)) return say("Connect to Maya’s server once, and your calls will show up here.", INK)
+        if (!Account.ready) return say("Sign in, and your calls will show up here.", INK)
         if (content.childCount == 0) say("Loading…")
         val one = call
         if (one != null) {
-            Cloud.ask(this, Cloud.request(this, "/calls/$one")) { result ->
+            Cloud.ask(this, Server.request("/calls/$one")) { result ->
                 result.fold(::showCall) { say("This call isn’t here yet. Give it a few seconds after hanging up.", INK) }
             }
             return
         }
         thread {
-            fun get(path: String) = JSONObject(String(Server.fetch(Cloud.request(this, path).build())))
+            fun get(path: String) = JSONObject(String(Server.fetch(Server.request(path).build())))
             val result = runCatching {
                 ratings = get("/ratings").getJSONArray("ratings").items()
                 changes = get("/changes").getJSONArray("changes").items()
@@ -288,7 +288,7 @@ class FeedbackActivity : Activity() {
                     on = !on
                     look()
                     val wanted = Cloud.body(JSONObject().put("status", if (on) "live" else "off"))
-                    Cloud.ask(this@FeedbackActivity, Cloud.request(context, "/lessons/${l.getString("id")}").post(wanted)) {
+                    Cloud.ask(this@FeedbackActivity, Server.request("/lessons/${l.getString("id")}").post(wanted)) {
                         it.onSuccess { Server.send("learn") }.onFailure { on = !on; look() }
                     }
                 }
@@ -313,7 +313,7 @@ class FeedbackActivity : Activity() {
         content.addView(pill("Delete this call", CREAM, RED) {
             AlertDialog.Builder(this).setMessage("Delete this call, with its recording and words? This can’t be undone.").setNegativeButton("Keep", null)
                 .setPositiveButton("Delete") { _, _ ->
-                    Cloud.ask(this, Cloud.request(this, "/calls/$call").delete()) { result ->
+                    Cloud.ask(this, Server.request("/calls/$call").delete()) { result ->
                         result.fold({ finish() }) { Update.toast(this, "It wasn’t deleted. Try again.") }
                     }
                 }.show()
@@ -360,7 +360,7 @@ class FeedbackActivity : Activity() {
             time.text = "Loading…"
             thread {
                 val result = runCatching {
-                    sound.writeBytes(Server.fetch(Cloud.request(this, "/calls/$call/audio").build()))
+                    sound.writeBytes(Server.fetch(Server.request("/calls/$call/audio").build()))
                     MediaPlayer().apply { setDataSource(sound.path); prepare() }
                 }
                 runOnUiThread {
@@ -424,7 +424,7 @@ class FeedbackActivity : Activity() {
 
         fun send(verdict: String, fix: String) {
             val body = Cloud.body(JSONObject().put("verdict", verdict).put("fix", fix))
-            Cloud.ask(this@FeedbackActivity, Cloud.request(context, "/calls/$call/lines/${l.getInt("n")}").post(body)) { result ->
+            Cloud.ask(this@FeedbackActivity, Server.request("/calls/$call/lines/${l.getInt("n")}").post(body)) { result ->
                 result.onSuccess {
                     listOf(buttons, note, mic, field, save).forEach { it.show(false) }
                     done.show(true)

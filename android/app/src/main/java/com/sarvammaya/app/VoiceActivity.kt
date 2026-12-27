@@ -219,8 +219,8 @@ class VoiceActivity : Activity() {
     }
 
     private fun loadScores() {
-        if (!Cloud.ready(this)) return
-        Cloud.ask(this, Cloud.request(this, "/stats")) { result ->
+        if (!Account.ready) return
+        Cloud.ask(this, Server.request("/stats")) { result ->
             result.onSuccess {
                 val mixes = it.getJSONArray("mixes")
                 scores = List(mixes.length()) { i -> mixes.getJSONObject(i) }.filter { m -> !m.isNull("score") }
@@ -361,7 +361,7 @@ class VoiceActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun request(path: String): Request.Builder = Server.request(this, path)
+    private fun request(path: String): Request.Builder = Server.request(path)
 
     /** Run one request off the main thread and hand the body back on it. */
     private fun call(progress: String, request: Request, done: (ByteArray) -> Unit) {

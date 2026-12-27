@@ -163,7 +163,7 @@ class SetupActivity : Activity() {
 
     private fun ask(path: String, vararg fields: Pair<String, String>, done: (ByteArray) -> Unit) {
         val body = FormBody.Builder().add("mix", mix).apply { fields.forEach { add(it.first, it.second) } }.build()
-        val request = Server.request(this, path).post(body).build()
+        val request = Server.request(path).post(body).build()
         thread {
             val result = runCatching { Server.fetch(request) }
             runOnUiThread {
@@ -200,9 +200,11 @@ class SetupActivity : Activity() {
 
         fun open(context: Context, mix: String) = Intent(context, SetupActivity::class.java).putExtra(MIX, mix)
 
-        /** Paired, and nobody has told Maya how they talk yet. */
-        fun needed(context: Context) = Server.url(context).isNotEmpty() && Server.examples(context, Server.profile(context, "mix")).all { it.isBlank() } &&
+        /** Signed in, and nobody has told Maya how they talk yet. */
+        fun needed(context: Context) = Account.ready && Server.examples(context, Server.profile(context, "mix")).all { it.isBlank() } &&
             !context.getSharedPreferences("setup", Context.MODE_PRIVATE).getBoolean("offered", false)
+
+        fun forget(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().clear().apply()
 
         fun offered(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE).edit().putBoolean("offered", true).apply()
     }

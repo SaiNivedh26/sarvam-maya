@@ -42,6 +42,8 @@ data class Friend(
     val lastCall: Long = 0,
     /** The owner asked not to be shown the note screen for this number. */
     val muted: Boolean = false,
+    /** When any of this last changed, so two phones can agree. */
+    val changed: Long = 0,
 )
 
 /** The last 10 digits, so +91 and 0 forms match. Null for hidden and short numbers. */
@@ -76,7 +78,19 @@ fun writeMemories(memories: List<Memory>) = JSONArray(memories.map {
     JSONObject().put("date", it.date).put("summary", it.summary).put("feeling", it.feeling)
 })
 
-/** Everyone the owner keeps notes for. Saved only on this phone. Use from the main thread. */
+fun readFriend(o: JSONObject) = Friend(
+    o.getString("number"), o.optString("name"), o.optString("relationship"), o.optString("calls"),
+    o.optString("mix").ifEmpty { mixFromCode(o.optString("language")) },
+    readCards(o.getJSONArray("cards")),
+    o.optJSONArray("memories")?.let { m -> List(m.length()) { readMemory(m.getJSONObject(it)) } }.orEmpty(),
+    o.optLong("lastCall"), o.optBoolean("muted"), o.optLong("changed"),
+)
+
+fun writeFriend(f: Friend): JSONObject = JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship)
+    .put("calls", f.calls).put("mix", f.mix).put("cards", writeCards(f.cards)).put("memories", writeMemories(f.memories))
+    .put("lastCall", f.lastCall).put("muted", f.muted).put("changed", f.changed)
+
+/** Everyone the owner keeps notes for. On this phone and in their own store. Use from the main thread. */
 object People {
     /** Cards ticked off during the current call. */
     val ticked = mutableSetOf<String>()
@@ -96,16 +110,7 @@ object People {
         }
         try {
             val all = JSONObject(text)
-            for (key in all.keys()) {
-                val o = all.getJSONObject(key)
-                found[key] = Friend(
-                    o.getString("number"), o.optString("name"), o.optString("relationship"), o.optString("calls"),
-                    o.optString("mix").ifEmpty { mixFromCode(o.optString("language")) },
-                    readCards(o.getJSONArray("cards")),
-                    o.optJSONArray("memories")?.let { m -> List(m.length()) { readMemory(m.getJSONObject(it)) } }.orEmpty(),
-                    o.optLong("lastCall"), o.optBoolean("muted"),
-                )
-            }
+            for (key in all.keys()) found[key] = readFriend(all.getJSONObject(key))
         } catch (e: org.json.JSONException) {
             // keep the damaged file aside: the next save would overwrite it
             file.copyTo(File(file.path + ".damaged"), overwrite = true)
@@ -115,11 +120,7 @@ object People {
 
     private fun store(context: Context) {
         val all = JSONObject()
-        loaded(context).forEach { (key, f) ->
-            all.put(key, JSONObject().put("number", f.number).put("name", f.name).put("relationship", f.relationship).put("calls", f.calls)
-                .put("mix", f.mix).put("cards", writeCards(f.cards))
-                .put("memories", writeMemories(f.memories)).put("lastCall", f.lastCall).put("muted", f.muted))
-        }
+        loaded(context).forEach { (key, f) -> all.put(key, writeFriend(f)) }
         val target = AtomicFile(file(context))
         val out = target.startWrite()
         try {
@@ -142,13 +143,32 @@ object People {
         find(context, number)?.name?.ifEmpty { null } ?: PhoneBook.nameOf(context, number) ?: shown(number)
 
     fun save(context: Context, friend: Friend) {
-        loaded(context)[personKey(friend.number) ?: return] = friend
+        loaded(context)[personKey(friend.number) ?: return] = friend.copy(changed = System.currentTimeMillis())
         store(context)
+        Books.soon(context)
     }
 
     fun delete(context: Context, number: String) {
-        loaded(context).remove(personKey(number))
+        val key = personKey(number) ?: return
+        loaded(context).remove(key)
         store(context)
+        saveGone(context, gone(context) + (key to System.currentTimeMillis())) // or another phone would bring them back
+        Books.soon(context)
+    }
+
+    fun map(context: Context): Map<String, Friend> = loaded(context).toMap()
+
+    private fun lost(context: Context) = context.getSharedPreferences("gone", Context.MODE_PRIVATE)
+
+    fun gone(context: Context): Map<String, Long> = lost(context).all.mapValues { it.value as Long }
+
+    private fun saveGone(context: Context, gone: Map<String, Long>) =
+        lost(context).edit().clear().apply { gone.forEach { (key, at) -> putLong(key, at) } }.apply()
+
+    fun replace(context: Context, people: Map<String, Friend>, gone: Map<String, Long>) {
+        friends = people.toMutableMap()
+        store(context)
+        saveGone(context, gone)
     }
 
     fun finishCall(context: Context, number: String, endedAt: Long) {

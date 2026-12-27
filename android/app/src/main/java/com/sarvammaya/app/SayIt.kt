@@ -42,7 +42,7 @@ class SayIt(private val activity: Activity, private val tell: (String) -> Unit) 
                 val body = MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("mix", mix).addFormDataPart("mood", mood).addFormDataPart("about", about).addFormDataPart("consent", "true")
                     .addFormDataPart("file", "example.wav", clip.toRequestBody("audio/wav".toMediaType())).build()
-                JSONObject(String(Server.fetch(Server.request(activity, "/clone/transcribe").post(body).build())))
+                JSONObject(String(Server.fetch(Server.request("/clone/transcribe").post(body).build())))
             }
             activity.runOnUiThread {
                 on = false

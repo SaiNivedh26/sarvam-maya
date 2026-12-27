@@ -60,7 +60,7 @@ class NativeCheckActivity : Activity() {
 
     private fun load(failed: (String) -> Unit) {
         val body = FormBody.Builder().add("mix", mix).add("examples", Server.exampleText(this, mix)).build()
-        val request = Server.request(this, "/clone/check").post(body).build()
+        val request = Server.request("/clone/check").post(body).build()
         thread {
             val result = runCatching { JSONObject(String(Server.fetch(request))).getJSONArray("items") }
             runOnUiThread {
@@ -85,7 +85,7 @@ class NativeCheckActivity : Activity() {
         fun average(maya: Boolean) = items.zip(scores).filter { it.first.getBoolean("maya") == maya }.map { it.second }.average()
         val rating = JSONObject().put("mix", mix).put("rater", rater).put("maya", average(true)).put("own", average(false))
         page(label("Saving…", 18f, GREY, 400) to 0)
-        Cloud.ask(this, Cloud.request(this, "/ratings").post(Cloud.body(rating))) { result ->
+        Cloud.ask(this, Server.request("/ratings").post(Cloud.body(rating))) { result ->
             val thanks = if (result.isSuccess) "Thank you, $rater" else "That didn’t save"
             page(label(thanks, 30f, INK, 700, wide = true) to 0,
                 if (result.isSuccess) label("Maya %.1f of 5, the real answers %.1f of 5.".format(average(true), average(false)), 18f, INK, 400) to 8 else label("Check the internet and try again.", 18f, INK, 400) to 8,

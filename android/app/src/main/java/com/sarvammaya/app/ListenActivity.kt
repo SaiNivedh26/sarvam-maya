@@ -65,7 +65,7 @@ class ListenActivity : Activity() {
     private fun loadTone() {
         page(status to 0)
         status.text = "Loading…"
-        val request = Server.request(this, "/rhythm?mix=" + Uri.encode(mix)).build()
+        val request = Server.request("/rhythm?mix=" + Uri.encode(mix)).build()
         thread {
             val result = runCatching { JSONObject(String(Server.fetch(request))) }
             runOnUiThread {
@@ -248,7 +248,7 @@ class ListenActivity : Activity() {
 
     private fun ask(path: String, vararg fields: Pair<String, String>, failed: () -> Unit = {}, done: (ByteArray) -> Unit) {
         val body = FormBody.Builder().add("mix", mix).apply { fields.forEach { add(it.first, it.second) } }.build()
-        val request = Server.request(this, path).post(body).build()
+        val request = Server.request(path).post(body).build()
         thread {
             val result = runCatching { Server.fetch(request) }
             runOnUiThread {

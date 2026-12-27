@@ -214,7 +214,7 @@ object Join {
     }
 
     /** Messages from the server about Maya's side. */
-    fun onServer(state: String) {
+    fun onServer(state: String, why: String = "") {
         when (state) {
             "ready" -> if (step == Step.CONNECTING) {
                 set(Step.MERGING, "Merging…")
@@ -225,7 +225,7 @@ object Join {
                 joined = true
                 setAuto(true)
             }
-            "failed" -> reset("Could not call Maya")
+            "failed" -> reset(why.ifEmpty { "Could not call Maya" })
             "off" -> if (step != Step.IDLE) reset("Maya left the call")
         }
     }
