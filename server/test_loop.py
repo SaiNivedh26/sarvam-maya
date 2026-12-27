@@ -16,6 +16,7 @@ import cloud
 import delivery
 import loop
 import record
+import rhythm
 import style
 import voice_clone
 
@@ -26,6 +27,7 @@ def nothing_saved(monkeypatch, tmp_path):
     monkeypatch.setattr(voice_clone, "STORE", tmp_path / "voice.json")
     monkeypatch.setattr(voice_clone, "BOOK", tmp_path / "voices.json")
     monkeypatch.setattr(style, "STORE", tmp_path / "styles.json")
+    monkeypatch.setattr(rhythm, "STORE", tmp_path / "rhythm.json")
     monkeypatch.setattr(delivery, "SPOKEN", tmp_path / "spoken")
     monkeypatch.setattr(delivery, "INDEX", tmp_path / "spoken" / "index.json")
 
@@ -278,10 +280,58 @@ def test_pauses_stay_only_where_the_line_has_marks():
     def seconds_of_pause(text):
         tight = delivery.Tight(text)
         return len(tight.feed(word + quiet + word + quiet + word) + tight.end()) - 4800
-    keep, pause = delivery.Tight.KEEP * 160, delivery.Tight.PAUSE * 160
+    keep, pause = delivery.Tight.KEEP * 160, 440 * 8
     assert seconds_of_pause("one two three.") == 2 * keep
     assert seconds_of_pause("one, two three.") == pause + keep
     assert seconds_of_pause("one, two. three?") == 2 * pause
+
+
+def test_a_way_of_pausing_takes_over_only_on_a_clear_win():
+    mine = {**rhythm.of("Hinglish"), "pause": 300}
+    tested = {"pause": 440, "pace": 1.25, "marks": "light"}
+    votes = [("pause", 1), ("pause", 1), ("pause", 0), ("pace", 1), ("pace", 1), ("pace", -1), ("marks", 1)]
+    now, changed = rhythm.decide(mine, tested, votes)
+    assert (now["pause"], now["pace"], now["marks"]) == (440, 1.15, "full") and changed == ["Her pauses are longer"]
+    assert ["pause", 300] in now["lost"] and ["pace", 1.25] in now["lost"]
+    assert ["marks", "light"] not in now["lost"]  # one vote says nothing
+    assert rhythm.rival({**mine, **now}, "pause") is None and rhythm.rival({**mine, **now}, "pace") == 1.05
+
+
+def test_pauses_shown_in_one_mix_stay_in_it():
+    rhythm.teach("Tenglish", "avunu, nenu vastha.")
+    rhythm.teach("Tenglish", "avunu nenu, vastha.")
+    assert rhythm.of("Tenglish")["shown"] == ["avunu nenu, vastha."]
+    assert "avunu nenu, vastha." in rhythm.guide("Tenglish") and "avunu" not in rhythm.guide("Hinglish")
+    rhythm.keep("Tenglish", marks="light")
+    assert "So use few" in rhythm.guide("Tenglish") and "breathe" in rhythm.guide("Hinglish")
+    rhythm.start_over("Tenglish")
+    assert rhythm.of("Tenglish")["shown"] == []
+
+
+def test_a_blind_test_counts_votes_for_the_right_side(monkeypatch):
+    async def tell(*_):
+        pass
+    monkeypatch.setattr(delivery, "tell", tell)
+    pairs = [{"what": "pause", "first": f} for f in ("new", "now", "new")]
+    rhythm.sessions["x"] = {"mix": "Hinglish", "mine": {**rhythm.of("Hinglish"), "pause": 300}, "take": "t", "pairs": pairs, "lines": [], "tested": {"pause": 440}}
+    made = asyncio.run(rhythm.result("x", "ab-"))
+    assert made["changed"] == ["Her pauses are longer"] and rhythm.of("Hinglish")["pause"] == 440
+    assert rhythm.of("Hinglish")["take"] == "t" and "x" not in rhythm.sessions
+
+
+def test_only_lines_in_the_mixs_own_script_are_compared():
+    assert rhythm.fit("ఇంకా లేదు, నువ్వు తిన్నావా bro?", "Tenglish") and rhythm.fit("Nothing much, how are you?", "English")
+    assert not rhythm.fit("Nenu kuda miss chestunnanu, chala rojulu.", "Tenglish")
+    assert not rhythm.fit("Sorry, நான் call చేయలేదు ఇప్పుడు.", "Tenglish") and not rhythm.fit("ఇంకా లేదు నువ్వు తిన్నావా?", "Tenglish")
+
+
+def test_the_listening_test_needs_the_apps_key():
+    import main
+    from fastapi.testclient import TestClient
+    client = TestClient(main.app)
+    assert client.get("/rhythm?mix=Hinglish").status_code == 401 and client.delete("/rhythm?mix=Hinglish").status_code == 401
+    assert all(client.post(f"/rhythm/{p}", data={"mix": "a", "text": "b", "id": "c", "votes": "a", "moments": "d"}).status_code == 401
+               for p in ("test", "result", "say", "teach"))
 
 
 def test_review_measures_the_wait_and_the_liveliness():

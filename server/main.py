@@ -4,7 +4,7 @@ import base64
 import logging
 import secrets
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from sarvamai import SarvamAI
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
@@ -16,6 +16,7 @@ import loop
 import merged
 import notes
 import record
+import rhythm
 import sarvam_stt
 import style
 import voice_clone
@@ -25,6 +26,7 @@ log = logging.getLogger("maya")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(voice_clone.router)
 app.include_router(notes.router)
+app.include_router(rhythm.router, dependencies=[Depends(voice_clone.require_app)])
 
 PROMPTS = {
     "outbound": "This is Sarvam Maya. This call is transcribed by A I, and some lines may be spoken "

@@ -130,6 +130,18 @@ class FeedbackActivity : Activity() {
     private var changes = emptyList<JSONObject>()
     private var ratings = emptyList<JSONObject>()
 
+    /** Tuning her pauses and speed by ear, for the mix the owner talks in or any other. */
+    private fun listening() {
+        val mine = Server.profile(this, "mix").ifEmpty { "English" }
+        heading("Pauses and speed")
+        content.addView(label("Hear lines two ways, pick the one that sounds like you, and tap where you’d pause.", 17f, INK, 400), box(top = 4))
+        content.addView(pill("Take the listening test", BLUE, WHITE) { startActivity(ListenActivity.open(this, mine)) }, box(top = 10))
+        content.addView(pill("Tune another language", CREAM, BLUE) {
+            val others = MIXES.filter { it != mine }
+            AlertDialog.Builder(this).setItems(others.toTypedArray()) { _, i -> startActivity(ListenActivity.open(this, others[i])) }.show()
+        }, box(top = 4))
+    }
+
     /** Where a language stands with native speakers: only they can pass it. */
     private fun nativeCheck() {
         val mix = Server.profile(this, "mix").ifEmpty { return }
@@ -202,6 +214,7 @@ class FeedbackActivity : Activity() {
             changes.take(5).forEach(::changed)
         }
 
+        listening()
         nativeCheck()
         val ideas = lessons.filter { it.getString("status") == "suggested" }
         if (ideas.isNotEmpty()) {

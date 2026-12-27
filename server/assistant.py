@@ -19,6 +19,7 @@ import httpx
 import casual
 import config
 import delivery
+import rhythm
 import style
 import voice_clone
 from casual import MIXES
@@ -38,7 +39,7 @@ FEELINGS = {"happy": 1.04, "excited": 1.07, "calm": 1.0, "loving": 0.98, "lonely
 person: dict = {}  # who is on this call and what the owner remembers of them, sent by the app; memory only
 MODEL = "deepseekv4.1-flash-1214"  # picked by ear and by reading, over faster ones
 MOST_EXAMPLES = 2500  # characters of the owner's own answers
-PACE = 1.15  # at 1.0 the cloned voice sounds slowed down, most of all in Tamil
+PACE = rhythm.START["pace"]  # at 1.0 the cloned voice sounds slowed down, most of all in Tamil
 
 # written as a briefing with a shape for each turn: long rule lists made it sound like an assistant
 STYLE = """You are me, talking on the phone to someone I know well. Every word you write is spoken aloud
@@ -72,10 +73,7 @@ Happy or excited: share it and stay on their news.
 said, or the talk has run dry. Never list memories, mention notes, or say a planned thing happened
 unless they said so. Do not assume anything from gender or region.
 
-The words are read aloud, and every mark is a pause you can hear. So punctuate the way I'd breathe:
-a comma after an opening word or a name, and between two thoughts; a full stop when a thought ends;
-! where I'd light up; ? on a question. Never run more than about five words without a mark, and
-never put one inside a phrase that is said in one breath. Never write "...", never join
+The words are read aloud. Never write "...", never join
 a suffix to an English word with a hyphen (write "TVல"), and never write hesitation sounds like
 Hmm, Uh, Haha, ம்ம் or ஆ."""
 
@@ -233,7 +231,6 @@ def drop_question(line: str) -> str:
 PET = re.compile(r"(?<!ட்)(?<!ண்)டா(?=[\s,.!?]|$)|(?<!\S)(?:டி|ഡാ|da|bro|yaar|यार)(?=[\s,.!?]|$)", re.I)
 
 
-BETWEEN = b"\xff" * 8 * 300  # 300 ms between two sentences, which are voiced apart and come without their own pause
 SENTENCE = re.compile(r"(.+?[.!?।]+)\s+(?=\S)", re.S)
 
 
@@ -336,7 +333,7 @@ def build_context(profile: dict, lines: list[str]) -> str:
 def prompt(profile: dict, lines: list[str], mix: str, shape: str, trying: list[dict] = (), again: bool = False,
            joined: str = "") -> list[dict]:
     about = build_context(profile, lines).partition("\n\nThe call so far:")[0]
-    return [{"role": "system", "content": STYLE + casual.guide(mix, trying) + shape + "\n\n" + about + joined
+    return [{"role": "system", "content": STYLE + casual.guide(mix, trying) + rhythm.guide(mix) + shape + "\n\n" + about + joined
              + ("\n\nThis turn: ask nothing. React and say your own bit." if again else "")}, *as_chat(lines)]
 
 
@@ -543,7 +540,7 @@ class Assistant:
                 while (audio := head if head is not None else await sound.get()) is not None:
                     head = None
                     if sent and not part_sent:
-                        audio = BETWEEN + audio
+                        audio = b"\xff" * int(8 * 0.7 * rhythm.of(mix)["pause"]) + audio  # voiced apart, so without a pause of their own
                     part_sent = sent = True
                     await self._play(audio)
                 head = None
@@ -626,8 +623,9 @@ class Assistant:
             voice = voice_clone.saved(mix, feeling)
             if not voice:
                 await self.publish({"type": "status", "text": "No cloned voice saved"})
+            mine = rhythm.of(mix)
             for attempt in (1, 2) if voice else ():
-                tight = delivery.Tight(text)
+                tight = delivery.Tight(text, mine["pause"])
                 try:
                     # The websocket all but ignores pace and leaves long gaps between words; this route doesn't.
                     async with asyncio.timeout(15):
@@ -635,7 +633,7 @@ class Assistant:
                                 text=speakable(text), voice_id=voice["voice_id"],
                                 language_code=voice_language(text, mix),
                                 output_audio_codec="mulaw", speech_sample_rate=8000,
-                                pace=round(PACE * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2)):
+                                pace=round(mine["pace"] * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2)):
                             if audio := tight.feed(audio):
                                 if not sent:
                                     log.info("first sound in %.2fs", time.monotonic() - started)

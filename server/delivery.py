@@ -276,9 +276,9 @@ class Tight:
     recites. A line gets as many of them as it has marks, so a gap in the middle of a thought is still cut."""
     STEP = 160  # 20 ms
     KEEP = 7  # 140 ms between words is a breath; longer sounds stuck
-    PAUSE = 22  # 440 ms, the longest pause at a mark
 
-    def __init__(self, text: str = ""):
+    def __init__(self, text: str = "", pause: int = 440):
+        self.longest = max(self.KEEP, pause // 20)  # at a mark
         self.rest, self.quiet, self.started = b"", 0, False
         self.pauses = len(re.findall(r"[,.!?।]+(?=\s+\S)", text))
 
@@ -295,7 +295,7 @@ class Tight:
                 self.started, self.quiet = True, 0
             else:
                 self.quiet += 1
-                if not self.started or self.quiet > (self.PAUSE if self.pauses > 0 else self.KEEP):
+                if not self.started or self.quiet > (self.longest if self.pauses > 0 else self.KEEP):
                     continue
             out += frame
         return bytes(out)
