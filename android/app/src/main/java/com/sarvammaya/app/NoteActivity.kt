@@ -245,7 +245,7 @@ class NoteActivity : Activity() {
             .addFormDataPart("name", name.text.toString().trim())
             .addFormDataPart("relationship", relationship.text.toString().trim())
             .addFormDataPart("language", chosenMix().ifEmpty { Server.profile(this, "mix") })
-            .addFormDataPart("cards", writeCards(known?.cards.orEmpty()).toString())
+            .addFormDataPart("cards", writeCards(known?.cards.orEmpty().filter { it.kind != "do" }).toString())
         val audio = clip
         if (audio == null) body.addFormDataPart("text", typed.text.toString().trim())
         else body.addFormDataPart("file", "note.wav", audio.toRequestBody("audio/wav".toMediaType()))
@@ -262,7 +262,7 @@ class NoteActivity : Activity() {
                 if (closed) return@runOnUiThread
                 result.fold({ (words, memory, made) ->
                     clip = null
-                    showReview(words, memory, made)
+                    showReview(words, memory, known?.cards.orEmpty().filter { it.kind == "do" } + made)
                 }) {
                     step = Step.ASK
                     failed = true
@@ -291,12 +291,12 @@ class NoteActivity : Activity() {
         val kind = pill("", WHITE, BLUE) {}.apply {
             setPadding(dp(4), 0, dp(4), 0)
             fun name() {
-                text = if (draft.kind == "ask") "Ask" else "Tell"
-                contentDescription = "$text. Tap to switch between ask and tell"
+                text = kindName(draft.kind)
+                contentDescription = "$text. Tap to switch between ask, tell and do"
             }
             name()
             setOnClickListener {
-                draft.kind = if (draft.kind == "ask") "tell" else "ask"
+                draft.kind = if (draft.kind == "ask") "tell" else if (draft.kind == "tell") "do" else "ask"
                 name()
             }
         }

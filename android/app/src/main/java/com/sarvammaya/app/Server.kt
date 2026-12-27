@@ -105,11 +105,7 @@ object Server {
 
     fun profile(context: Context, key: String): String = prefs(context).getString(key, "") ?: ""
 
-    fun saveProfile(context: Context, relationship: String, interests: String, style: String) {
-        prefs(context).edit().putString("relationship", relationship).putString("interests", interests)
-            .putString("style", style).apply()
-        sendProfile(context)
-    }
+    fun saveProfile(context: Context, key: String, value: String) = prefs(context).edit().putString(key, value).apply()
 
     /** The owner's usual mix, or one of their own in words. */
     fun saveMix(context: Context, mix: String) {
@@ -120,7 +116,8 @@ object Server {
     /** What the owner said they would answer, for each situation, in this mix. */
     fun examples(context: Context, mix: String): List<String> {
         val saved = profile(context, "examples_$mix")
-        return if (saved.isEmpty()) List(SITUATIONS.size) { "" } else saved.split("\n")
+        val given = if (saved.isEmpty()) emptyList() else saved.split("\n")
+        return List(SITUATIONS.size) { given.getOrElse(it) { "" } } // more moments were added later
     }
 
     fun saveExamples(context: Context, mix: String, answers: List<String>) {
@@ -134,9 +131,6 @@ object Server {
     private fun sendProfile(context: Context) {
         socket?.send(
             JSONObject().put("type", "profile")
-                .put("relationship", profile(context, "relationship"))
-                .put("interests", profile(context, "interests"))
-                .put("style", profile(context, "style"))
                 .put("mix", profile(context, "mix"))
                 .put("examples", exampleText(context, profile(context, "mix"))).toString()
         )
@@ -144,12 +138,13 @@ object Server {
 
     /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
     fun sendPerson(context: Context) {
-        val friend = People.find(context, CallService.instance?.talkingTo) ?: Friend("")
+        val number = CallService.instance?.talkingTo.orEmpty()
+        val friend = People.find(context, number) ?: Friend("", PhoneBook.nameOf(context, number).orEmpty())
         val mix = friend.mix.ifEmpty { profile(context, "mix") }
         socket?.send(
-            JSONObject().put("type", "person").put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
+            JSONObject().put("type", "person").put("call", Join.callId).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
                 .put("memories", writeMemories(friend.memories.takeLast(6)))
-                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked })).toString()
+                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked && it.kind != "do" })).toString()
         )
     }
 
@@ -192,6 +187,10 @@ object Server {
                     Calls.changed()
                 } else if (msg.getString("type") == "maya") {
                     Join.onServer(msg.getString("state"))
+                } else if (msg.getString("type") == "cloud") {
+                    Cloud.save(app, msg.getString("url"), msg.getString("key"))
+                } else if (msg.getString("type") == "receipt") {
+                    Receipts.arrived(msg)
                 } else {
                     update(msg.getString("text"))
                 }
@@ -211,8 +210,21 @@ object Server {
                 socket = null
                 update(why)
                 main.postDelayed({ connect(app) }, 3000)
+                findAgain(app)
             }
         })
+    }
+
+    private var askedAt = 0L
+
+    /** The server's address changes when it restarts. It leaves the new one in the private store. */
+    private fun findAgain(app: Context) {
+        if (!Cloud.ready(app) || System.currentTimeMillis() - askedAt < 10_000) return
+        askedAt = System.currentTimeMillis()
+        kotlin.concurrent.thread {
+            val found = runCatching { JSONObject(String(fetch(Cloud.request(app, "/server").build()))).getString("url") }.getOrNull()
+            main.post { if (!found.isNullOrEmpty() && found.startsWith("https://") && found != url(app)) save(app, found, "") }
+        }
     }
 
     private fun ui(from: WebSocket, block: () -> Unit) {

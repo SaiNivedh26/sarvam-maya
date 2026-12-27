@@ -21,7 +21,9 @@ object Calls {
 
     private fun digits(c: Call) = c.details?.handle?.schemeSpecificPart?.filter(Char::isDigit) ?: ""
 
-    fun isMaya(c: Call) = digits(c).endsWith(MAYA_DIGITS)
+    fun isMaya(c: Call) = isMaya(digits(c))
+
+    fun isMaya(number: String) = number.filter(Char::isDigit).endsWith(MAYA_DIGITS)
 
     fun isConference(c: Call) =
         c.children.isNotEmpty() || c.details?.hasProperty(Call.Details.PROPERTY_CONFERENCE) == true

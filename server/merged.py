@@ -9,6 +9,7 @@ from twilio.rest import Client
 
 import assistant
 import config
+import record
 import sarvam_stt
 
 
@@ -30,6 +31,17 @@ class MergedCall:
         self.helper: assistant.Assistant | None = None
         self.queue: asyncio.Queue | None = None
         self._tasks: list[asyncio.Task] = []
+        self.record: record.Recording | None = None
+
+    async def _send(self, message: dict):
+        self.record.sent(message)
+        await self.ws.send_json(message)
+
+    async def _tell(self, event: dict):
+        """Everything said goes to the app, and on the record."""
+        if event["type"] == "transcript":
+            self.record.line(event, self.helper.auto, self.helper.feeling)
+        await self.publish(event)
 
     async def state(self, value: str):
         await self.publish({"type": "maya", "state": value})
@@ -37,11 +49,13 @@ class MergedCall:
     async def start(self):
         if self.helper:
             return
-        self.helper = assistant.Assistant(self.publish, self.ws.send_json, self.stream_sid, mixed=True)
+        mix = assistant.person.get("mix") or assistant.load_profile().get("mix", "")
+        self.record = record.Recording(assistant.person, mix)
+        self.helper = assistant.Assistant(self._tell, self._send, self.stream_sid, mixed=True)
         self.queue = asyncio.Queue()
 
         async def sink(event):
-            await self.publish(event)
+            await self._tell(event)
             if event["type"] == "transcript":
                 self.helper.heard(event)
 
@@ -52,6 +66,7 @@ class MergedCall:
 
     def audio(self, chunk: bytes):
         if self.queue:
+            self.record.heard(chunk)
             # While Maya talks for the owner, keep listening so nothing they say is lost: her own
             # voice isn't in this stream. With the owner unmuted, do not transcribe our own AI line.
             silent = self.helper.speaking and not self.helper.auto

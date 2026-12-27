@@ -162,8 +162,14 @@ fun View.enable(on: Boolean) {
 
 fun Context.fieldBox() = rounded(WHITE, dp(14).toFloat()).apply { setStroke(dp(1), LINE) }
 
-/** "Ask" or "Tell" in bold blue, then what to say. */
-fun cardText(card: Card) = SpannableString("${if (card.kind == "ask") "Ask" else "Tell"}   ${card.line}").apply {
+fun kindName(kind: String) = when (kind) {
+    "ask" -> "Ask"
+    "do" -> "Do"
+    else -> "Tell"
+}
+
+/** "Ask", "Tell" or "Do" in bold blue, then what it is. */
+fun cardText(card: Card) = SpannableString("${kindName(card.kind)}   ${card.line}").apply {
     val end = indexOf(' ')
     setSpan(ForegroundColorSpan(BLUE), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     setSpan(StyleSpan(Typeface.BOLD), 0, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

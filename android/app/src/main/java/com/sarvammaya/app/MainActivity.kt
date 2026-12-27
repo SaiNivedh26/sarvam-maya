@@ -8,13 +8,11 @@ import android.content.pm.ApplicationInfo
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.telecom.Call
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,14 +21,10 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
-    private lateinit var home: View
+    private lateinit var home: Home
     private lateinit var ringing: View
     private lateinit var talking: View
     private val chips = mutableListOf<TextView>()
-
-    // home
-    private lateinit var address: EditText
-    private lateinit var roleRow: View
 
     // ringing
     private lateinit var ringingNumber: TextView
@@ -69,12 +63,12 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        home = homeScreen()
+        home = Home(this, ::topRow) { startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1) }
         ringing = ringingScreen()
         talking = talkingScreen()
         root = FrameLayout(this).apply {
             fitsSystemWindows = true
-            listOf(home, ringing, talking).forEach { addView(it, FrameLayout.LayoutParams(FILL, FILL)) }
+            listOf(home.view, ringing, talking).forEach { addView(it, FrameLayout.LayoutParams(FILL, FILL)) }
         }
         setContentView(root)
 
@@ -93,7 +87,11 @@ class MainActivity : Activity() {
         Calls.onChange = ::render
         Server.connect(this)
         render()
+        if (Calls.state() == null) home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
     }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) =
+        home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
 
     override fun onPause() {
         Calls.onChange = {}
@@ -104,93 +102,13 @@ class MainActivity : Activity() {
         when (intent.action) {
             ANSWER -> Calls.answer()
             HANG_UP -> Calls.hangUp()
+            Intent.ACTION_DIAL -> intent.data?.takeIf { it.scheme == "tel" }?.let { home.type(it.schemeSpecificPart.filter { c -> c.isDigit() || c == '+' }) }
         }
         // debug builds only: lets the developer pair over adb
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val url = intent.getStringExtra("url")
         val token = intent.getStringExtra("token")
-        if (debuggable && url != null && token != null) {
-            Server.save(this, url, token)
-            address.setText(url)
-        }
-    }
-
-    private fun homeScreen(): View {
-        val header = FrameLayout(this).apply {
-            addView(Scene(this@MainActivity, R.drawable.scene_home, EVENING_SKY), FrameLayout.LayoutParams(FILL, WRAP))
-            addView(column().apply {
-                setPadding(dp(22), dp(22), dp(22), 0)
-                addView(topRow(label("No call", 16f, DUSK), DUSK))
-                addView(label("Sarvam\nMaya", 42f, DUSK, 700, wide = true).apply { setLineSpacing(0f, 0.85f) }, box(top = 14))
-            })
-        }
-        roleRow = column().apply {
-            addView(View(this@MainActivity).apply { setBackgroundColor(EDGE) }, box(height = dp(1)))
-            addView(tile("Make Maya my phone app", R.drawable.ic_call) {
-                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1)
-            })
-        }
-        val table = column().apply {
-            setBackgroundColor(BLUE)
-            addView(row().apply {
-                isBaselineAligned = false
-                gravity = Gravity.TOP
-                addView(tile("My voice", R.drawable.ic_mic) {
-                    startActivity(Intent(this@MainActivity, VoiceActivity::class.java))
-                }, box(0, weight = 1f))
-                addView(View(this@MainActivity).apply { setBackgroundColor(EDGE) }, box(dp(1), FILL))
-                addView(tile("People", R.drawable.ic_people) {
-                    startActivity(Intent(this@MainActivity, PeopleActivity::class.java))
-                }, box(0, weight = 1f))
-            })
-            addView(roleRow)
-        }
-
-        val sentence = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-        val form = column().apply {
-            setPadding(dp(22), dp(30), dp(22), dp(34))
-            addView(label("Preferences", 24f, INK, 700, wide = true))
-            val relationship = field(
-                "Who are you usually calling?", "e.g. my mother", Server.profile(this@MainActivity, "relationship"), sentence,
-            )
-            val interests = field(
-                "Your interests", "e.g. cricket, gardening", Server.profile(this@MainActivity, "interests"), sentence,
-            )
-            val style = field(
-                "How you talk", "A few lines you’d really say", Server.profile(this@MainActivity, "style"),
-                sentence or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-            ).apply {
-                minLines = 2
-                gravity = Gravity.TOP
-            }
-            addView(pill("Save preferences", BLUE, WHITE) {
-                Server.saveProfile(
-                    this@MainActivity, relationship.text.toString().trim(),
-                    interests.text.toString().trim(), style.text.toString().trim(),
-                )
-            }, box(top = 18))
-
-            addView(label("Server", 24f, INK, 700, wide = true), box(top = 36))
-            address = field(
-                "Server address", "https://…", Server.url(this@MainActivity),
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-            )
-            val token = field(
-                "Pairing token", "Paste the token", "",
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-            )
-            addView(pill("Connect", INK, WHITE) {
-                Server.save(this@MainActivity, address.text.toString().trim(), token.text.toString().trim())
-            }, box(top = 18))
-        }
-        return ScrollView(this).apply {
-            setBackgroundColor(WHITE)
-            addView(column().apply {
-                addView(header)
-                addView(table)
-                addView(form)
-            })
-        }
+        if (debuggable && url != null && token != null) Server.save(this, url, token)
     }
 
     private fun ringingScreen(): View {
@@ -321,7 +239,12 @@ class MainActivity : Activity() {
 
     /** A line with [start] on the left and the server's state on the right. */
     private fun topRow(start: View, color: Int = WHITE): LinearLayout {
-        val chip = label("", 16f, color).apply { gravity = Gravity.END }
+        val chip = label("", 16f, color).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            minHeight = dp(44)
+            setPadding(dp(8), 0, dp(8), 0)
+            setOnClickListener { if (Calls.state() == null) startActivity(Intent(this@MainActivity, ServerActivity::class.java)) }
+        }
         chips += chip
         return row(start).apply {
             addView(FrameLayout(this@MainActivity).apply {
@@ -338,13 +261,12 @@ class MainActivity : Activity() {
         val light = inCall && !isRinging && Join.step == Join.Step.ON && Join.auto
         val ground = if (!inCall) EVENING_SKY else if (light) DAY_SKY else NIGHT_SKY
         root.setBackgroundColor(ground)
-        bars(ground, light || !inCall, if (!inCall) WHITE else BLUE, !inCall)
+        bars(ground, light || !inCall, if (!inCall) CREAM else BLUE, !inCall)
 
-        home.show(!inCall)
+        home.view.show(!inCall)
         ringing.show(isRinging)
         talking.show(inCall && !isRinging)
         chips.forEach { it.text = "Server: ${Server.status}" }
-        roleRow.show(!roles.isRoleHeld(RoleManager.ROLE_DIALER))
         if (!inCall) return
 
         val shown = Calls.number().let { People.nameOf(this, it) }

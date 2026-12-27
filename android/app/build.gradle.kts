@@ -14,8 +14,9 @@ android {
         applicationId = "com.sarvammaya.app"
         minSdk = 31
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        // server/publish_app.py raises these for each build it publishes
+        versionCode = (findProperty("mayaCode") as String?)?.toInt() ?: 1
+        versionName = findProperty("mayaName") as String? ?: "dev"
         buildConfigField("String", "TWILIO_NUMBER", "\"$twilioNumber\"")
     }
     buildFeatures { buildConfig = true }

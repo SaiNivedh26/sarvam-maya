@@ -14,8 +14,10 @@ from datetime import date
 
 from sarvamai import AsyncSarvamAI
 
+import casual
 import config
 import voice_clone
+from casual import MIXES
 
 log = logging.getLogger("maya.ai")
 PROFILE = config.DATA_DIR / "profile.json"
@@ -26,6 +28,7 @@ FEELINGS = {"happy": 1.04, "excited": 1.07, "calm": 1.0, "loving": 0.98, "lonely
             "sad": 0.94, "upset": 0.97}
 person: dict = {}  # who is on this call and what the owner remembers of them, sent by the app; memory only
 MODEL = "deepseekv4.1-flash-1214"  # picked by ear and by reading, over faster ones
+MOST_EXAMPLES = 2500  # characters of the owner's own answers
 PACE = 1.15  # at 1.0 the cloned voice sounds slowed down, most of all in Tamil
 
 # written as a briefing with a shape for each turn: long rule lists made it sound like an assistant
@@ -82,10 +85,13 @@ def split_feeling(reply: str) -> tuple[str, str]:
 OPENER = re.compile(r"^(?:(?:h+m+|m{2,}|u+h+|u+m+|a+h+|(?:ha){2,}|(?:ம்)+|ஹ்?(?:ம்)+|ஆ)(?:[\s,.!?…-]+|$))+", re.I)
 
 
+LABEL = re.compile(rf"^(?:(?:you|me|feeling|{'|'.join(FEELINGS)})\s*:\s*)+", re.I)
+
+
 def clean_line(reply: str) -> str:
     """The model's single reply without quotes or a speaker label."""
     lines = (reply or "").strip().splitlines()
-    line = re.sub(r"^(You|Me)\s*:\s*", "", lines[0].strip()) if lines else ""
+    line = LABEL.sub("", lines[0].strip()) if lines else ""
     line = line.strip('"“” ')
     # an opening "hmm" or "ம்ம்" comes out of the cloned voice as a hesitant "uhh"
     return (OPENER.sub("", line) or line)[:200]
@@ -119,7 +125,7 @@ def parse_suggestions(reply: str) -> list[str]:
     items = []
     for quoted in re.findall(r'"(?:[^"\\\n]|\\.)*"', reply[start:]):
         try:
-            line = json.loads(quoted).strip()
+            line = LABEL.sub("", json.loads(quoted).strip())
         except ValueError:
             continue
         if 0 < len(line) <= 200:
@@ -127,9 +133,6 @@ def parse_suggestions(reply: str) -> list[str]:
     return items[:3]
 
 
-# language mixes the app offers; each is an Indian language spoken with English
-MIXES = {"Tanglish": "Tamil", "Manglish": "Malayalam", "Hinglish": "Hindi", "Tenglish": "Telugu",
-         "Kanglish": "Kannada", "Benglish": "Bengali"}
 MIX_CODES = {"Tamil": "ta-IN", "Malayalam": "ml-IN", "Hindi": "hi-IN", "Telugu": "te-IN", "Kannada": "kn-IN",
              "Bengali": "bn-IN"}
 # how to carry each relationship, matched as a word inside what the owner wrote
@@ -153,23 +156,6 @@ TONES = {
 }
 
 
-# added for any mix, so replies sound spoken and not written
-CASUAL = """
-- Talk the relaxed, slangy way friends really talk, never like a book, a news reader or a translation: clipped
-  spoken forms, not written ones. Every line mixes both languages, keeping everyday English words
-  like office, work, plan, busy, free, tired, check, super, okay."""
-EXAMPLES = {"Tanglish": """
-- Spoken Tamil only: போயிட்டு இருக்கு (never போகிறது or போகுது), பண்ணிட்டு இருக்கேன், தெரில,
-  புரியலையா, அப்டியா, அவ்ளோதான்.
-How casual Tanglish sounds between friends (copy the rhythm, never the exact lines):
-Them: இன்னைக்கு செம்ம வேலை. -> அய்யோ பாவம், சாப்ட கூட time இல்லையா?
-Them: நான் புது phone வாங்கிட்டேன். -> ஏய் சூப்பர்! என்கிட்ட சொல்லவே இல்ல பாத்தியா.
-Them: ஒன்னும் இல்ல, bore அடிக்குது. -> அதான் எனக்கு callஆ, நல்லா இருக்கு.
-Them: நாளைக்கு exam இருக்கு. -> அட, அப்போ என்கூட என்ன பேசிட்டு இருக்க, போய் படி.
-Them: சாப்டியா? -> இப்ப தான் சாப்டேன், நீ?
-Them: Life எப்படி போகுது? -> ஏதோ போயிட்டு இருக்கு, work வீடு அவ்ளோதான்.
-Them: Weekend வெளிய போலாமா? -> ஆசை தான், ஆனா பாத்துட்டு தான் சொல்லணும்.
-Them: புரியல. -> work தான் ஓடிட்டு இருக்குன்னு சொன்னேன்."""}
 # words that only show the other person is still there
 FILLERS = {"ஆ", "ஆமா", "ஆமாம்", "ம்", "ம்ம்", "சரி", "ஓகே", "ok", "okay", "hmm", "mm", "yeah", "ya", "haan"}
 
@@ -239,10 +225,6 @@ def ease_pet_words(line: str, lines: list[str]) -> str:
     return out or line
 
 
-def casual_for(mix: str) -> str:
-    return "" if not mix or mix == "English" else CASUAL + EXAMPLES.get(mix, "")
-
-
 def speak_as(mix: str) -> str:
     """What the chosen language mix means, for the model."""
     if not mix or mix == "English":
@@ -273,7 +255,7 @@ def load_profile() -> dict:
 
 def save_profile(relationship: str, interests: str, style: str = "", mix: str = "", examples: str = "") -> None:
     PROFILE.write_text(json.dumps({"relationship": relationship[:80], "interests": interests[:200],
-                                   "style": style[:600], "mix": mix[:80], "examples": examples[:900]}),
+                                   "style": style[:600], "mix": mix[:80], "examples": examples[:MOST_EXAMPLES]}),
                        encoding="utf-8")
 
 
@@ -289,11 +271,14 @@ def set_person(msg: dict) -> None:
     person.clear()
     person.update(
         name=text(msg.get("name"), 60), relationship=text(msg.get("relationship"), 80),
-        mix=text(msg.get("mix"), 80), examples=str(msg.get("examples") or "")[:900],
+        mix=text(msg.get("mix"), 80), examples=str(msg.get("examples") or "")[:MOST_EXAMPLES],
+        call=text(msg.get("call"), 36) if re.fullmatch(r"[0-9a-f-]{36}", str(msg.get("call"))) else "",
         memories=[f"{text(m.get('date'), 10)}: {text(m.get('summary'), 300)}"
                   + (f" They seemed {m['feeling']}." if m.get("feeling") in FEELINGS else "")
                   for m in items("memories")[-6:]],
-        cards=[f"{'Ask' if c.get('kind') == 'ask' else 'Tell'}: {text(c.get('line'), 160)}" for c in items("cards")[:5]])
+        cards=[f"{'Ask' if c.get('kind') == 'ask' else 'Tell'}: {text(c.get('line'), 160)}" for c in items("cards")[:5]],
+        # the same cards whole, for the receipt to keep the ones not talked about
+        open=[{k: text(c.get(k), 200) for k in ("id", "kind", "line", "about", "created")} for c in items("cards")[:5] if c.get("id")])
 
 
 def build_context(profile: dict, lines: list[str]) -> str:
@@ -313,6 +298,41 @@ def build_context(profile: dict, lines: list[str]) -> str:
             "What I remember from earlier calls, oldest first:\n" + ("\n".join(person.get("memories", [])) or "Nothing saved.")
             + "\n\nWhat I wanted to ask or tell them this time:\n" + ("\n".join(person.get("cards", [])) or "Nothing noted.")
             + "\n\nThe call so far:\n" + ("\n".join(lines[-12:]) or "Nothing yet. Give openers."))
+
+
+def prompt(profile: dict, lines: list[str], mix: str, shape: str, trying: list[dict] = (), again: bool = False) -> list[dict]:
+    about = build_context(profile, lines).partition("\n\nThe call so far:")[0]
+    return [{"role": "system", "content": STYLE + casual.guide(mix, trying) + shape + "\n\n" + about
+             + ("\n\nThis turn: ask nothing. React and say your own bit." if again else "")}, *as_chat(lines)]
+
+
+async def in_script(client, line: str, mix: str) -> str:
+    """The same line with its Indian words back in their own script. Rare, so it may take half a second."""
+    try:
+        async with asyncio.timeout(4):
+            reply = await client.chat.completions_v2(
+                model=MODEL, max_tokens=200, temperature=0, reasoning_effort="none",
+                messages=[{"role": "user", "content": f"Rewrite this line with every {casual.language(mix)} word in "
+                           f"{casual.language(mix)} script and every English word left in English letters. "
+                           f"Change nothing else. Reply with only the line.\n{line}"}])
+        return clean_line(reply.choices[0].message.content or "") or line
+    except Exception as exc:
+        log.error("script fix failed: %s", type(exc).__name__)
+        return line
+
+
+async def answer(mix: str, them: str, trying: list[dict] = ()) -> str:
+    """What Maya would say to one line outside any call, for testing her (loop.py)."""
+    client = AsyncSarvamAI(api_subscription_key=config.SARVAM_API_KEY)
+    lines = [f"Them: {them}"]
+    async with asyncio.timeout(40):
+        reply = await client.chat.completions_v2(
+            model=MODEL, max_tokens=250, temperature=0.7, top_p=0.95, reasoning_effort="none",
+            messages=prompt({"mix": mix, "relationship": "Friend"}, lines, mix, ONE, trying))
+    line = clean_line(split_feeling(reply.choices[0].message.content or "")[1])
+    if casual.spelled_out(line, mix):
+        line = await in_script(client, line, mix)
+    return ease_pet_words(casual.loosen(line, mix), lines)
 
 
 class Assistant:
@@ -361,9 +381,8 @@ class Assistant:
         if auto and (not self.lines or self.turns == self.answered > 0):
             return  # let them speak first, and answer each turn once
         profile = load_profile()
-        about = build_context(profile, self.lines).partition("\n\nThe call so far:")[0]
         again = auto and asked(self.lines)  # two questions running sounds like an interview
-        casual = casual_for(person.get("mix") or profile.get("mix", ""))
+        mix = person.get("mix") or profile.get("mix", "")
         turns = self.turns
         started = time.monotonic()
         reply, items, set_id = "", [], self.set_id + 1
@@ -371,16 +390,14 @@ class Assistant:
             stream = await self.client.chat.completions_v2(
                 model=MODEL, max_tokens=250, temperature=0.7, top_p=0.95, stream=True,
                 reasoning_effort="none",  # left unset this model thinks first: seconds of silence, or no reply
-                messages=[{"role": "system", "content": STYLE + casual + (ONE if auto else THREE) + "\n\n" + about
-                           + ("\n\nThis turn: ask nothing. React and say your own bit." if again else "")},
-                          *as_chat(self.lines)])
+                messages=prompt(profile, self.lines, mix, ONE if auto else THREE, again=again))
             async for chunk in stream:
                 if not chunk.choices or not chunk.choices[0].delta.content:
                     continue
                 reply += chunk.choices[0].delta.content
                 if auto:
                     continue
-                ready = parse_suggestions(reply)
+                ready = [casual.loosen(line, mix) for line in parse_suggestions(reply)]
                 if len(ready) > len(items):  # show each line as soon as it is complete
                     if not items:
                         log.info("first suggestion in %.2fs", time.monotonic() - started)
@@ -397,7 +414,9 @@ class Assistant:
         if not auto:
             log.info("%d suggestions done in %.2fs", len(items), time.monotonic() - started)
         elif self.auto and (line := clean_line(reply)):  # still on after the wait
-            line = ease_pet_words(drop_question(line) if again else line, self.lines)
+            if casual.spelled_out(line, mix):
+                line = await in_script(self.client, line, mix)
+            line = ease_pet_words(casual.loosen(drop_question(line) if again else line, mix), self.lines)
             log.info("auto reply ready in %.2fs", time.monotonic() - started)
             self.answered = turns
             self.suggestions, self.set_id = [line], set_id
@@ -418,7 +437,8 @@ class Assistant:
         tapped = time.monotonic()
         async with self._tts_lock:
             sent = False
-            voice = voice_clone.saved()
+            mix = person.get("mix") or load_profile().get("mix", "")
+            voice = voice_clone.saved(mix, self.feeling)
             if not voice:
                 await self.publish({"type": "status", "text": "No cloned voice saved"})
             for attempt in (1, 2) if voice else ():
@@ -427,7 +447,7 @@ class Assistant:
                     async with asyncio.timeout(15):
                         async for audio in self.client.voice_cloning.convert_stream(
                                 text=speakable(text), voice_id=voice["voice_id"],
-                                language_code=voice_language(text, person.get("mix") or load_profile().get("mix", "")),
+                                language_code=voice_language(text, mix),
                                 output_audio_codec="mulaw", speech_sample_rate=8000,
                                 pace=round(PACE * FEELINGS.get(self.feeling, 1.0), 2)):
                             if not sent:

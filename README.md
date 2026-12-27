@@ -5,6 +5,11 @@ and replies or suggests what to say next in your own cloned voice.
 
 ## Features
 
+**Home**
+
+- **A phone you can dial**: a rotary dial that turns, matches your contacts as you type and calls from the middle.
+- **Your week**: minutes talked each day and who you haven't called in a while, worked out on the phone.
+
 **Calls**
 
 - **Default phone app** (Android): answer, hang up, mute and speaker controls.
@@ -20,14 +25,27 @@ and replies or suggests what to say next in your own cloned voice.
 - **Your contacts and call history**: open **From your phone** to search contacts and recent calls, and tap one to add them.
 - **Who they are to you**: set a relationship such as mother, friend or manager, and Maya changes her tone to match.
 - **A page for each person**: past calls, what each was about, and a **Call** button.
+- **A receipt after every call**: it prints out of a little printer with the summary, their mood, what you promised and what to ask next time. Keep it, add a note or throw it away.
 - **Notes after a call**: say what mattered, check it, and Maya keeps it for the next call.
 
 **Your voice and language**
 
-- **Your own voice**: record a short clip in the app, then preview or delete the cloned voice.
+- **A voice profile for each mix**: every take you record is listed, to hear, use or delete.
+- **Everyday, lively and soft takes**: Maya picks the one that fits how the other person feels.
+- **Easy to read aloud**: passages are mixed the way people talk and spelled in English letters, like "Naan weekend call panren, okay va?"
 - **Language mixes**: Tanglish, Manglish, Hinglish, Tenglish, Kanglish, Benglish or your own, with a separate choice for each person.
-- **Show Maya how you talk**: answer three everyday situations by voice or text, and she copies your wording.
-- **Your style**: interests and example lines shape the replies.
+- **Show Maya how you talk**: answer twelve everyday moments by voice or text, and she copies your wording.
+
+**Feedback loop**
+
+- **Every call Maya spoke on**: play the recording, read it, and tap any line to hear it.
+- **A score for sounding like a friend**: another model marks each of her lines and suggests a more casual one.
+- **Tell her what you'd say**: your wording is used from the next call.
+- **What she has learned**: every lesson is listed with a switch to turn it off.
+
+**Updates**
+
+- **From inside the app**: Maya notices a new version, asks, checks the download and installs it.
 
 ## How it works
 
@@ -39,6 +57,16 @@ Phone (Kotlin app) <--WebSocket--> Python server <--> Sarvam (speech to text, LL
 
 Replies are written by `deepseekv4.1-flash-1214` on Sarvam and streamed as 8 kHz audio into the call.
 API keys stay on the computer running the server.
+
+Calls, recordings, lessons and app versions are kept in a private Cloudflare Worker with D1 and R2 (`cloud/`).
+The server and the app have separate secret keys. Anyone without one gets an empty 404 and is rate limited.
+
+### Learning to talk casually
+
+1. After a call, a second model scores each of Maya's lines and writes how a friend would have said it.
+2. Problems that keep coming up in one language become a candidate lesson for that language only.
+3. The lesson is tried on conversations it has never seen, judged blind in both orders, and goes live only on a clear win.
+4. Your own corrections skip the test, and any lesson can be switched off.
 
 ### Natural replies
 
@@ -56,6 +84,7 @@ API keys stay on the computer running the server.
 | Folder | Contents |
 | --- | --- |
 | `server/` | FastAPI server: Twilio webhooks, media stream, app socket, replies, notes, voice cloning |
+| `cloud/` | Cloudflare Worker, database schema and a check that it refuses strangers |
 | `android/` | Kotlin app |
 
 ## Progress
@@ -70,6 +99,8 @@ How Maya has grown, from the point of view of someone using her:
 | **Languages** | Mostly English | Tanglish, Manglish, Hinglish and more, chosen for each person |
 | **Conversation** | Answered line by line, often with another question | Reacts first, takes turns and says it more simply if they didn't follow |
 | **Knowing people** | Every caller was the same | Knows who they are to you and what you last talked about |
+| **After a call** | A blank note to fill in | A printed receipt with the summary and what to do next |
+| **Getting better** | The same wording every time | Learns from your corrections after each call |
 | **Getting started** | Typed each person in | Picks up your phone's contacts and recent calls |
 
 ## Requirements
@@ -80,6 +111,7 @@ How Maya has grown, from the point of view of someone using her:
 - A Sarvam API key
 - A Twilio account with a voice number, your mobile as a verified or callable number,
   and voice permission for your country
+- A Cloudflare account, and Node 22.19+ for `wrangler`
 - [cloudflared](https://github.com/cloudflare/cloudflared/releases) saved as `tools/cloudflared.exe`
 
 ## Setup
@@ -92,6 +124,9 @@ twilio_sid=...
 twilio_auth_token=...
 twilio_number=+1XXXXXXXXXX
 target_number=+91XXXXXXXXXX
+maya_cloud_url=https://maya-cloud.<your-subdomain>.workers.dev
+maya_cloud_server_key=<long random text>
+maya_cloud_app_key=<another long random text>
 ```
 
 `target_number` is your own mobile, the only number the server calls.
@@ -104,6 +139,33 @@ python -m venv .venv
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r server\requirements.txt pytest httpx
+```
+
+Set up the private store from `cloud/`. Create the database and bucket, put the database id in `wrangler.jsonc`,
+and give the Worker the same two keys as `.env`:
+
+```powershell
+npx wrangler d1 create maya-db
+```
+
+```powershell
+npx wrangler r2 bucket create maya-files
+```
+
+```powershell
+npx wrangler d1 execute maya-db --remote --file schema.sql
+```
+
+```powershell
+npx wrangler deploy
+```
+
+```powershell
+npx wrangler secret put SERVER_KEY
+```
+
+```powershell
+npx wrangler secret put APP_KEY
 ```
 
 ## Run
@@ -132,16 +194,22 @@ Pair it with the server (debug builds):
 adb shell am start -n com.sarvammaya.app/.MainActivity --es url (Get-Content server\data\public_url) --es token (Get-Content .pairing_token)
 ```
 
-The tunnel address changes on every start, so pair again after restarting the server.
+Pair once. When the tunnel address changes, the app finds the new one by itself.
+
+Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
+
+```powershell
+.venv\Scripts\python.exe server\publish_app.py 0.3 "What is new"
+```
 
 ## Use
 
 1. In the app, tap **Make Maya my phone app**.
 2. Tap **My voice**, choose the mix you talk in and record 10 to 15 seconds in a quiet room, in the lively tone you want Maya to have.
-3. Under **Show Maya how you talk**, answer the three situations and tap **Save how I talk**.
+3. Under **What would you say?**, answer the moments the way you would on the phone.
 4. Tap **People**, then **From your phone**, to add someone. Set who they are to you and how you talk with them.
-5. Fill in your preferences and tap **Save preferences**.
-6. Make or answer a call. Maya joins it by herself; tap **Talk myself** to take over.
+5. Make or answer a call. Maya joins it by herself; tap **Talk myself** to take over.
+6. Afterwards, keep the receipt, and open **Feedback loop** to correct anything she said.
 
 To restore the Twilio number's earlier webhook:
 
@@ -152,7 +220,11 @@ To restore the Twilio number's earlier webhook:
 ## Tests
 
 ```powershell
-.venv\Scripts\python.exe -m pytest server\test_server.py
+.venv\Scripts\python.exe -m pytest server
+```
+
+```powershell
+.venv\Scripts\python.exe cloud\check.py
 ```
 
 ```powershell

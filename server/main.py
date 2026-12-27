@@ -10,9 +10,12 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
 
 import assistant
+import cloud
 import config
+import loop
 import merged
 import notes
+import record
 import sarvam_stt
 import voice_clone
 
@@ -35,6 +38,14 @@ history: list[dict] = []  # current call's finished lines, memory only
 stream_tokens: dict[str, str] = {}  # one-time token -> call mode
 live: assistant.Assistant | None = None  # the call AI can speak into
 maya: merged.MergedCall | None = None  # Maya merged into a SIM call
+after: set[asyncio.Task] = set()  # work that goes on once a call is over
+
+
+def later(work) -> None:
+    """Run something nobody waits for. Kept in [after], or Python may drop it half done."""
+    task = asyncio.create_task(work)
+    after.add(task)
+    task.add_done_callback(after.discard)
 
 
 async def publish(event: dict) -> None:
@@ -200,6 +211,8 @@ async def media(ws: WebSocket):
             maya = None
             assistant.person.clear()
             await merge.close()
+            if merge.record:
+                later(record.finish(merge.record, publish))
         if helper:
             live = None
             await helper.close()
@@ -230,6 +243,8 @@ async def app_socket(ws: WebSocket):
         await ws.close(1008)
         return
     await ws.accept()
+    if cloud.ready() and config.CLOUD_APP_KEY:  # the paired phone reads the private store directly
+        await ws.send_json({"type": "cloud", "url": config.CLOUD_URL, "key": config.CLOUD_APP_KEY})
     for event in history:
         await ws.send_json(event)
     current = maya.helper if maya else live
@@ -245,6 +260,8 @@ async def app_socket(ws: WebSocket):
                                        str(msg.get("examples", "")))
             elif msg.get("type") == "person":
                 assistant.set_person(msg)
+            elif msg.get("type") == "learn" and cloud.ready():  # the owner corrected something
+                later(loop.learn())
             elif msg.get("type") == "cancel" and not maya:
                 await cancel_pending()
             elif msg.get("type") == "join" and not maya:

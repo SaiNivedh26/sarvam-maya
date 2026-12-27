@@ -305,8 +305,8 @@ def test_fillers_echo_and_casual_prompt():
     assert assistant.only_filler("ஆமா. okay!") and not assistant.only_filler("ஆமா, நாளைக்கு வரேன்")
     assert assistant.is_echo("சும்மா தான் இருக்கேன், நீ என்ன பண்ற", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
     assert not assistant.is_echo("நாளைக்கு என்ன plan?", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
-    assert "Tanglish sounds" in assistant.casual_for("Tanglish")
-    assert "slangy" in assistant.casual_for("Manglish") and not assistant.casual_for("English")
+    assert "Tanglish sounds" in assistant.casual.guide("Tanglish")
+    assert "slangy" in assistant.casual.guide("Manglish") and not assistant.casual.guide("English")
 
 
 def test_room_sound_between_words_is_silenced():
@@ -368,7 +368,7 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
         monkeypatch.setattr(a.client.voice_cloning, "convert_stream", stream, raising=False)
         await a._speak("hello")
         return a.lines
-    monkeypatch.setattr(assistant.voice_clone, "saved", lambda: {"voice_id": "v"})
+    monkeypatch.setattr(assistant.voice_clone, "saved", lambda *_: {"voice_id": "v"})
     assert asyncio.run(run()) == ["You: hello"]
     assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "mulaw"
     assert base64.b64decode(sent[0]["media"]["payload"]) == b"abc" and sent[-1]["event"] == "mark"

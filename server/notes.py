@@ -8,7 +8,8 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from assistant import FEELINGS, MIXES
+from assistant import FEELINGS
+from casual import MIXES
 from voice_clone import require_app, sarvam
 
 log = logging.getLogger("maya.notes")

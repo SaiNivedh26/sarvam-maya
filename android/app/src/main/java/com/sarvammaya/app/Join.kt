@@ -28,6 +28,19 @@ object Join {
     private var presses = 0
     private var reportedMerged = false
 
+    /** Names this call on the server, so its receipt can be told from an older one. */
+    var callId = java.util.UUID.randomUUID().toString()
+        private set
+
+    /** Maya was really on this call, so a receipt is coming. */
+    var joined = false
+        private set
+
+    fun newCall() {
+        callId = java.util.UUID.randomUUID().toString()
+        joined = false
+    }
+
     private var tried = false // once for each call, so a Maya who left is not called straight back
     private var askedAt = 0L
     private var askedAgain = false
@@ -177,6 +190,7 @@ object Join {
             }
             "on" -> {
                 step = Step.ON
+                joined = true
                 setAuto(true)
             }
             "failed" -> reset("Could not call Maya")

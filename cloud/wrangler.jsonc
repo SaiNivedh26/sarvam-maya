@@ -1,0 +1,11 @@
+{
+  "name": "maya-cloud",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false }, // request logs would hold call ids
+  "d1_databases": [{ "binding": "DB", "database_name": "maya-db", "database_id": "88799d32-a190-46f1-b848-f5c898d2cc8f" }],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "maya-files" }],
+  "ratelimits": [{ "name": "STRANGERS", "namespace_id": "7301", "simple": { "limit": 20, "period": 60 } }]
+}

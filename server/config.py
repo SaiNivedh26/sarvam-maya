@@ -14,6 +14,10 @@ TWILIO_TOKEN = os.environ["twilio_auth_token"]
 
 TWILIO_NUMBER = os.environ["twilio_number"]
 TARGET_NUMBER = os.environ["target_number"]  # the only number this project may call
+# the private store for calls and lessons. Without these Maya still works, but keeps nothing
+CLOUD_URL = os.environ.get("maya_cloud_url", "").rstrip("/")
+CLOUD_KEY = os.environ.get("maya_cloud_server_key", "")
+CLOUD_APP_KEY = os.environ.get("maya_cloud_app_key", "")  # handed to the paired phone, which can read and correct only
 PORT = 8000
 DATA_DIR = ROOT / "server" / "data"
 DATA_DIR.mkdir(exist_ok=True)

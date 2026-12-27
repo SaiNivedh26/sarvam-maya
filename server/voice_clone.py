@@ -1,6 +1,5 @@
 """The owner's cloned voice: create, preview, delete. App requests only."""
 import array
-import base64
 import io
 import json
 import logging
@@ -15,14 +14,17 @@ import config
 
 log = logging.getLogger("maya.voice")
 STORE = config.DATA_DIR / "voice.json"
+BOOK = config.DATA_DIR / "voices.json"  # which take to use for each language mix and mood
+# The clone has no emotion setting: it copies the mood of its recording. So each mood gets its own take.
+MOODS = {"everyday": (), "lively": ("happy", "excited"), "soft": ("sad", "lonely", "worried", "tired", "upset", "loving")}
 SAMPLES = {
-    "en-IN": "Hi, this is my cloned voice. It is good to hear from you.",
-    "hi-IN": "Hello! यह मेरी cloned voice है। आपसे बात करके बहुत अच्छा लगा।",
-    "ta-IN": "Hello! இது என் cloned voice. உங்களோட பேசுறது ரொம்ப happy.",
-    "ml-IN": "Hello! ഇത് എന്റെ cloned voice ആണ്. നിങ്ങളോട് സംസാരിക്കുന്നതിൽ ഒരുപാട് happy.",
-    "te-IN": "Hello! ఇది నా cloned voice. మీతో మాట్లాడటం చాలా happy.",
-    "kn-IN": "Hello! ಇದು ನನ್ನ cloned voice. ನಿಮ್ಮ ಜೊತೆ ಮಾತಾಡೋದು ತುಂಬಾ happy.",
-    "bn-IN": "Hello! এটা আমার cloned voice। আপনার সাথে কথা বলে খুব ভালো লাগছে।",
+    "en-IN": "Hey! Nothing much, just got home. What's up with you?",
+    "hi-IN": "अरे! कुछ नहीं, बस अभी घर आए। तुम बताओ, क्या चल रहा है?",
+    "ta-IN": "ஹே! ஒன்னும் இல்ல, இப்ப தான் வீட்டுக்கு வந்தேன். நீ சொல்லு, என்ன பண்ற?",
+    "ml-IN": "ഏയ്! ഒന്നുമില്ല, ഇപ്പോ വീട്ടിൽ എത്തിയതേ ഉള്ളൂ. നീ പറ, എന്താ പരിപാടി?",
+    "te-IN": "హే! ఏం లేదు, ఇప్పుడే ఇంటికి వచ్చా. నువ్వు చెప్పు, ఏం చేస్తున్నావ్?",
+    "kn-IN": "ಏ! ಏನಿಲ್ಲ, ಈಗಷ್ಟೇ ಮನೆಗ್ ಬಂದೆ. ನೀನ್ ಹೇಳು, ಏನ್ ಮಾಡ್ತಿದ್ಯಾ?",
+    "bn-IN": "আরে! কিছু না, এই বাড়ি ফিরলাম। তুমি বলো, কী করছো?",
 }
 
 
@@ -115,8 +117,38 @@ def sarvam() -> SarvamAI:
     return SarvamAI(api_subscription_key=config.SARVAM_API_KEY)
 
 
-def saved() -> dict | None:
+def book() -> dict:
+    return json.loads(BOOK.read_text(encoding="utf-8")) if BOOK.exists() else {"use": {}, "takes": {}}
+
+
+def keep(b: dict) -> None:
+    BOOK.write_text(json.dumps(b, ensure_ascii=False), encoding="utf-8")
+
+
+def mood_of(feeling: str) -> str:
+    return next((mood for mood, feelings in MOODS.items() if feeling in feelings), "everyday")
+
+
+def saved(mix: str = "", feeling: str = "") -> dict | None:
+    """The voice to speak with: this mix's take for the mood, its everyday take, or the owner's main voice."""
+    use = book()["use"].get(mix, {})
+    if chosen := use.get(mood_of(feeling)) or use.get("everyday"):
+        return {"voice_id": chosen}
     return json.loads(STORE.read_text()) if STORE.exists() else None
+
+
+def mine() -> list:
+    """Every voice cloned in this Sarvam account, newest first."""
+    try:
+        found = sarvam().voice_cloning.list_voices(limit=50).data.voices
+    except Exception as exc:
+        raise fail("Loading voices", exc)
+    return sorted((v for v in found if v.source == "cloned" and v.status == "active"), key=lambda v: v.created_at, reverse=True)
+
+
+def check(voice_id: str) -> None:
+    if voice_id not in {v.id for v in mine()}:
+        raise HTTPException(404, "That voice is gone")
 
 
 def fail(what: str, exc: Exception) -> HTTPException:
@@ -125,26 +157,34 @@ def fail(what: str, exc: Exception) -> HTTPException:
     return HTTPException(502, f"{what} failed: {str(body)[:200]}")
 
 
-def remove() -> None:
-    if voice := saved():
-        try:
-            sarvam().voice_cloning.delete_voice(voice["voice_id"])
-        except Exception as exc:
-            raise fail("Delete", exc)
-        STORE.unlink()
-
-
 @router.get("")
 def status():
     voice = saved()
     return {"exists": bool(voice), "language": voice and voice["language"]}
 
 
+@router.get("/voices")
+def voices(mix: str = ""):
+    """All the owner's takes, with what each is used for in this mix."""
+    b, main = book(), saved()
+    use = b["use"].get(mix, {})
+    found = mine()
+    listed = {v.id for v in found}
+    # what is really heard in this mix: its own take, or the main voice until it has one
+    everyday = use.get("everyday") if use.get("everyday") in listed else main and main["voice_id"]
+    return {"voices": [{
+        "id": v.id, "name": "" if v.name == "maya-owner" else v.name, "language": v.language,
+        "made": int(v.created_at.timestamp() * 1000), "seconds": round(v.sample_duration_seconds or 0),
+        "mix": b["takes"].get(v.id, {}).get("mix", ""), "mood": b["takes"].get(v.id, {}).get("mood", "everyday"),
+        "using": [m for m in MOODS if (everyday if m == "everyday" else use.get(m)) == v.id]} for v in found]}
+
+
 @router.post("")
-def create(file: UploadFile = File(...), language: str = Form(...), consent: str = Form("")):
+def create(file: UploadFile = File(...), language: str = Form(...), consent: str = Form(""),
+           mix: str = Form(""), mood: str = Form("everyday")):
     if consent != "true":
         raise HTTPException(400, "Consent is required")
-    if language not in SAMPLES:
+    if language not in SAMPLES or mood not in MOODS:
         raise HTTPException(400, "Unsupported language")
     audio = io.BytesIO(hush(tighten(file.file.read(5_000_000))))
     try:
@@ -155,10 +195,25 @@ def create(file: UploadFile = File(...), language: str = Form(...), consent: str
         )
     except Exception as exc:
         raise fail("Voice cloning", exc)
-    remove()  # only one saved voice at a time
-    STORE.write_text(json.dumps({"voice_id": created.data.voice_id, "language": language,
-                                 "consented_at": int(time.time())}))
-    return {"exists": True, "language": language}
+    voice_id = created.data.voice_id
+    b = book()
+    b["takes"][voice_id] = {"mix": mix[:80], "mood": mood, "consented_at": int(time.time())}
+    b["use"].setdefault(mix[:80], {})[mood] = voice_id
+    keep(b)
+    if mood == "everyday" or not STORE.exists():  # the newest everyday take is also the main voice
+        STORE.write_text(json.dumps({"voice_id": voice_id, "language": language, "consented_at": int(time.time())}))
+    return {"exists": True, "language": language, "id": voice_id}
+
+
+@router.post("/use")
+def choose(voice_id: str = Form(...), mix: str = Form(...), mood: str = Form("everyday")):
+    if mood not in MOODS:
+        raise HTTPException(400, "Unknown mood")
+    check(voice_id)
+    b = book()
+    b["use"].setdefault(mix[:80], {})[mood] = voice_id
+    keep(b)
+    return {"ok": True}
 
 
 @router.post("/transcribe")
@@ -178,22 +233,41 @@ def transcribe(file: UploadFile = File(...)):
 
 
 @router.post("/preview")
-def preview():
+def preview(voice_id: str = Form(""), language: str = Form("")):
+    """An everyday line, spoken the way it is on a call: same words' style, pace and accent."""
+    from assistant import PACE
     voice = saved()
-    if not voice:
+    if voice_id:
+        check(voice_id)
+    elif voice:
+        voice_id, language = voice["voice_id"], language or voice["language"]
+    else:
         raise HTTPException(404, "No saved voice")
     try:
-        res = sarvam().voice_cloning.convert(
-            voice_id=voice["voice_id"], text=SAMPLES[voice["language"]],
-            language_code=voice["language"], output_audio_codec="wav", speech_sample_rate=16000,
-        )
-        data = getattr(res, "audio_b64", None) or res.audio
+        sound = b"".join(sarvam().voice_cloning.convert_stream(
+            voice_id=voice_id, text=SAMPLES.get(language, SAMPLES["en-IN"]),
+            language_code=language if language in SAMPLES else "en-IN",
+            output_audio_codec="mp3", speech_sample_rate=16000, pace=PACE))
     except Exception as exc:
         raise fail("Preview", exc)
-    return Response(base64.b64decode(data), media_type="audio/wav")
+    return Response(sound, media_type="audio/mpeg")
 
 
-@router.delete("")
-def delete():
-    remove()
-    return {"exists": False, "language": None}
+@router.delete("/voices/{voice_id}")
+def delete(voice_id: str):
+    check(voice_id)
+    try:
+        sarvam().voice_cloning.delete_voice(voice_id)
+    except Exception as exc:
+        raise fail("Delete", exc)
+    b = book()
+    b["takes"].pop(voice_id, None)
+    for use in b["use"].values():
+        for mood in [m for m, v in use.items() if v == voice_id]:
+            del use[mood]
+    keep(b)
+    if (main := json.loads(STORE.read_text()) if STORE.exists() else None) and main["voice_id"] == voice_id:
+        STORE.unlink()
+        if left := mine():  # never silently mute: Maya can't answer a call without a voice
+            STORE.write_text(json.dumps({"voice_id": left[0].id, "language": left[0].language, "consented_at": int(time.time())}))
+    return {"ok": True}

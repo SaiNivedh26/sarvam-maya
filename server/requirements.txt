@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 sarvamai
 twilio
+httpx
 python-dotenv
 python-multipart
 audioop-lts; python_version >= "3.13"
