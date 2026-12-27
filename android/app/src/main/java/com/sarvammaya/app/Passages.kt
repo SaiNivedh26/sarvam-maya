@@ -4,8 +4,8 @@ package com.sarvammaya.app
 class Mood(val key: String, val name: String, val how: String)
 
 val MOODS = listOf(
-    Mood("everyday", "Everyday", "The way you pick up a friend’s call. This is the one Maya uses most."),
-    Mood("lively", "Lively", "You have great news. Go loud, laugh, talk fast. Maya uses it when they’re happy."),
+    Mood("everyday", "Everyday", "The way you pick up a friend’s call. This is the one Maya uses most. Don’t read it out: say it your own way, she copies how you say it."),
+    Mood("lively", "Lively", "You have great news. Go loud, laugh, talk fast, and use your own words. Maya uses it when they’re happy."),
     Mood("soft", "Soft", "Someone you love had a bad day. Slow and warm. Maya uses it when they’re low."),
 )
 
@@ -16,6 +16,20 @@ val SITUATIONS = listOf(
     "They’re annoyed you didn’t call back", "They tell you some juicy gossip", "They have a fever",
     "They ask a favour you can’t do right now", "You couldn’t hear what they said", "You have to hang up now",
 )
+
+/** The mood each moment is answered in, so a lively answer goes into her lively voice. */
+fun moodOf(moment: Int) = when (moment) {
+    4, 7 -> "lively"
+    1, 5, 8 -> "soft"
+    else -> "everyday"
+}
+
+/** The same, for how someone seemed on a call. */
+fun moodOf(feeling: String) = when (feeling) {
+    "happy", "excited" -> "lively"
+    "", "calm" -> "everyday"
+    else -> "soft"
+}
 
 /** Something to say aloud, spelled in English letters and mixed the way people talk: everyday, lively, soft. */
 val PASSAGES = mapOf(

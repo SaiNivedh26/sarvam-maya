@@ -13,8 +13,10 @@ import pytest
 import assistant
 import casual
 import cloud
+import delivery
 import loop
 import record
+import style
 import voice_clone
 
 
@@ -23,6 +25,9 @@ def nothing_saved(monkeypatch, tmp_path):
     monkeypatch.setattr(casual, "STORE", tmp_path / "lessons.json")
     monkeypatch.setattr(voice_clone, "STORE", tmp_path / "voice.json")
     monkeypatch.setattr(voice_clone, "BOOK", tmp_path / "voices.json")
+    monkeypatch.setattr(style, "STORE", tmp_path / "styles.json")
+    monkeypatch.setattr(delivery, "SPOKEN", tmp_path / "spoken")
+    monkeypatch.setattr(delivery, "INDEX", tmp_path / "spoken" / "index.json")
 
 
 def lesson(**changes):
@@ -30,31 +35,80 @@ def lesson(**changes):
             "status": "live", "seen": 1, "changed": 1, **changes}
 
 
+def show(mix="Tanglish", answers=6, **forms):
+    """The owner has finished setup in a mix, with these short forms: {book: mine}."""
+    style.STORE.write_text(json.dumps({mix: {"answers": answers, "english": 0.3, "words": 6, "forms": forms}}), encoding="utf-8")
+
+
 def learn(*lessons):
     casual.STORE.write_text(json.dumps(lessons), encoding="utf-8")
 
 
 # ----- casual words -----
-def test_book_words_become_spoken_ones_and_longer_words_stay_whole():
-    assert casual.loosen("நான் வருகிறேன், நன்றாக இல்லை.", "Tanglish") == "நான் வரேன், நல்லா இல்ல."
+def test_only_the_owners_own_forms_are_used_and_longer_words_stay_whole():
+    line = "நான் வருகிறேன், நன்றாக இல்லை."
+    assert casual.loosen(line, "Tanglish") == line  # nobody has shown her how they talk
+    show(**{"வருகிறேன்": "வரேன்", "இல்லை": "இல்ல"})
+    assert casual.loosen(line, "Tanglish") == "நான் வரேன், நன்றாக இல்ல."
     assert casual.loosen("இல்லையா?", "Tanglish") == "இல்லையா?"
-    assert casual.loosen("അത് എന്താണ്?", "Manglish") == "അത് എന്താ?"
-    assert casual.loosen("ధన్యవాదాలు, నేను ఉన్నాను.", "Tenglish") == "thanks, నేను ఉన్నా."
-    assert casual.loosen("किंतु", "English") == "किंतु"
+    assert casual.loosen(line, "Hinglish") == line
+
+
+def test_she_is_plain_until_shown_and_then_only_like_the_owner():
+    assert "simple, neutral" in casual.guide("Tanglish") and "No slang" in casual.guide("Tanglish")
+    show(answers=3)
+    assert "simple, neutral" in casual.guide("Tanglish")
+    show(**{"வருகிறேன்": "வரேன்"})
+    assert "வரேன் (never வருகிறேன்)" in casual.guide("Tanglish") and "About 30%" in casual.guide("Tanglish")
+    assert "simple, neutral" in casual.guide("Hinglish")
+
+
+def test_what_setup_teaches_is_checked_against_what_was_said(monkeypatch):
+    asked = []
+
+    async def ask(*_, **__):
+        asked.append(1)
+        return json.dumps({"forms": [{"book": "சாப்பிட்டேன்", "mine": "சாப்டேன்"}, {"book": "மிகவும்", "mine": "ரொம்ப"}, "junk"]})
+    monkeypatch.setattr(loop, "ask", ask)
+    examples = "\n".join(f"Moment {n}: ஆமா, நான் சாப்டேன் bro" for n in range(6))
+    made = asyncio.run(style.learn("Tanglish", examples))
+    assert made["forms"] == {"சாப்பிட்டேன்": "சாப்டேன்"}  # ரொம்ப was never said
+    assert made["english"] == 0.25 and made["answers"] == 6
+    asyncio.run(style.learn("Tanglish", examples))
+    assert len(asked) == 1  # nothing new to read
+    asyncio.run(style.learn("Tanglish", ""))
+    assert style.of("Tanglish") == {}
+
+
+def test_she_meets_the_listener_halfway():
+    assert style.listener(["Hello"]) == ""
+    assert "hardly any English" in style.listener(["நீ என்ன பண்ற?", "சாப்டியா இல்லையா?"])
+    assert "mostly English" in style.listener(["What are you doing now?", "Did you eat yet?"])
+    assert style.pace_for([5, 5]) == 1.0 and style.pace_for([6, 6, 6]) < 1 < style.pace_for([15, 15, 15]) <= 1.05
+
+
+@pytest.mark.parametrize("live,final,kept", [
+    ("என்ன சாப்பிட்டா", "என்ன software?", "என்ன சாப்பிட்டா?"),
+    ("வாழ்க்கை அப்படியே போயிட்டு இருக்கு", "Gold கை free போயிட்டு இருக்கு.", "வாழ்க்கை அப்படியே போயிட்டு இருக்கு."),
+    ("சாப்பிட்டாச்சா", "soft-ஆ?", "சாப்பிட்டாச்சா?"),
+    ("ஆர்டிபிஷியலான வாய்ஸ்", "artificial-ஆன voice.", "artificial-ஆன voice."),
+    ("கம்பெனி எப்படி இருக்க", "Company எப்படி இருக்கு?", "Company எப்படி இருக்கு?"),
+    ("என்ன சாஃப்ட்வேர் யூஸ் பண்ற", "என்ன software use பண்ற?", "என்ன software use பண்ற?"),
+    ("वीकेंड पे ऑफिस है", "Weekend पे office है।", "Weekend पे office है।"),
+    ("ഇന്ന് മീറ്റിംഗ് ഉണ്ട്", "ഇന്ന് meeting ഉണ്ട്.", "ഇന്ന് meeting ഉണ്ട്."),
+    ("என்ன", "என்ன software வேணும் இப்போ?", "என்ன software வேணும் இப்போ?"),
+])
+def test_english_that_was_never_said_is_not_believed(live, final, kept):
+    import sarvam_stt
+    assert sarvam_stt.settle(live, final) == kept
 
 
 def test_only_live_lessons_of_the_same_language_are_used():
     learn(lesson(), lesson(kind="example", before="Hi", after="சொல்லு"), lesson(kind="example", before="Yo", after="off", status="off"))
     assert casual.loosen("விரைவாக வா", "Tamil") == "சீக்கிரம் வா"
     guide = casual.guide("Tanglish")
-    assert "Them: Hi -> சொல்லு" in guide and "Yo" not in guide
+    assert "Them: Hi -> சொல்லு" in guide and "Them: Yo" not in guide
     assert "சொல்லு" not in casual.guide("Hinglish")
-
-
-def test_every_mix_has_its_own_forms_and_tests():
-    for name in casual.MIXES.values():
-        assert len(casual.MOMENTS[name]) == 8 and casual.SPOKEN[name] and casual.SWAPS[name] and len(loop.HELD_OUT[name]) == 8
-        assert not {them for them, _ in casual.MOMENTS[name]} & set(loop.HELD_OUT[name])
 
 
 def test_lines_spelled_in_english_letters_and_stray_scripts_are_caught():
@@ -92,7 +146,7 @@ def test_a_grader_that_only_likes_the_first_reply_does_not_count(monkeypatch):
     assert asyncio.run(loop.duel("Tanglish", "Hi", "new", "old")) == -1
 
 
-@pytest.mark.parametrize("result,status", [((9, 2), "live"), ((5, 3), "rejected"), ((0, 0), "rejected")])
+@pytest.mark.parametrize("result,status", [((9, 2), "suggested"), ((5, 3), "rejected"), ((0, 0), "rejected")])
 def test_only_clear_winners_go_live(monkeypatch, result, status):
     sent = []
 
@@ -168,3 +222,72 @@ def test_a_suggestion_that_repeats_them_is_dropped():
     assert loop.echoes("ஹலோ, என்ன பண்ற?", "Hello, என்ன பண்ற?")
     assert not loop.echoes("சும்மா தான் இருக்கேன், நீ என்ன பண்ற?", "Hello, என்ன பண்ற?")
     assert not loop.echoes("", "Hello, என்ன பண்ற?")
+
+
+# ----- how the owner says it -----
+def hum(seconds: float, swing: float, rate: int = 16000) -> bytes:
+    """A voice-like buzz whose melody goes [swing] semitones up and down."""
+    import numpy as np
+    t = np.arange(int(seconds * rate)) / rate
+    phase = 2 * np.pi * np.cumsum(130 * 2 ** (swing / 24 * np.sin(2 * np.pi * 1.5 * t))) / rate
+    made = sum(np.sin(phase * n) / n for n in range(1, 12)) * 0.15
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes((made * 32767).astype("<i2").tobytes())
+    return out.getvalue()
+
+
+def test_a_flat_voice_is_made_to_move():
+    flat = delivery.sound(hum(3, 4))
+    wide = delivery.widen(flat, 2.0)
+    assert delivery.moves(wide) > 1.6 * delivery.moves(flat)
+    assert abs(wide.duration - flat.duration) < 0.05  # the same speed
+
+
+def test_spoken_answers_become_a_voice_once_there_is_enough():
+    assert delivery.keep(b"not sound", "Tanglish", "everyday", "x") is None
+    assert delivery.keep(hum(4, 6), "Tanglish", "everyday", "They ask if you have eaten")
+    delivery.keep(hum(4, 5), "Tanglish", "lively", "They got great news")
+    assert delivery.join("Tanglish", "everyday") is None
+    delivery.keep(hum(4, 6), "Tanglish", "everyday", "They ask if you have eaten")  # said again: replaces the first
+    assert delivery.seconds("Tanglish", "everyday") < 5
+    delivery.keep(hum(4, 6), "Tanglish", "everyday", "You have to hang up")
+    assert 7 < delivery.sound(delivery.join("Tanglish", "everyday")).duration < 10
+    delivery.forget()
+    assert delivery.index() == [] and not list(delivery.SPOKEN.glob("*.wav"))
+
+
+def test_the_tuned_version_of_the_mood_is_spoken():
+    voice_clone.STORE.write_text(json.dumps({"voice_id": "main", "language": "ta-IN"}))
+    assert voice_clone.saved("Tanglish", "happy")["voice_id"] == "main"  # not tuned yet
+    voice_clone.keep({"use": {}, "takes": {}, "tuned": {"main": {"everyday": {"voice_id": "e"}, "lively": {"voice_id": "l"}}}})
+    assert [voice_clone.saved("Tanglish", f)["voice_id"] for f in ("calm", "excited", "sad")] == ["e", "l", "main"]
+
+
+def test_dead_air_inside_a_line_is_taken_out():
+    word, quiet = b"\x10" * 1600, b"\xff" * 8000
+    tight = delivery.Tight()
+    made = b"".join(tight.feed((quiet + word + quiet + word + quiet)[i:i + 700]) for i in range(0, 27200, 700)) + tight.end()
+    assert len(made) == 3200 + 2 * delivery.Tight.KEEP * 160
+
+
+def test_review_measures_the_wait_and_the_liveliness():
+    import audioop
+    import review
+    rec = record.Recording({}, "Tanglish")
+    voice = audioop.lin2ulaw(hum(2, 8, 8000)[44:], 2)
+    rec.theirs = bytearray(voice + b"\xff" * 24000)
+    rec.mine = bytearray(b"\xff" * (16000 + 9600) + voice)
+    rec.lines = [{"n": 0, "who": "Them", "text": "a", "at": 100}, {"n": 1, "who": "Maya", "text": "b", "at": 3200}]
+    found = review.measure(rec)
+    assert abs(found["wait"] - 1.2) <= 0.1 and 6 < found["range"] < 10
+
+
+def test_a_bookish_suggestion_is_not_learned(monkeypatch):
+    async def ask(*_, **__):
+        return json.dumps({"score": 2, "better": "ஆமா, நான் சாப்பிட்டேன்.", "words": [{"from": "சாப்டேன்", "to": "சாப்பிட்டேன்"}]}, ensure_ascii=False)
+    show(**{"சாப்பிட்டேன்": "சாப்டேன்"})
+    monkeypatch.setattr(loop, "ask", ask)
+    made = asyncio.run(loop.grade([{"n": 0, "who": "Them", "text": "Food?"}, {"n": 1, "who": "Maya", "text": "நான் சாப்டேன்."}], "Tanglish", "Friend"))
+    assert made[0]["better"] == "" and made[0]["words"] == []

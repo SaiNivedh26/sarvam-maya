@@ -17,6 +17,7 @@ import merged
 import notes
 import record
 import sarvam_stt
+import style
 import voice_clone
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -172,6 +173,7 @@ async def media(ws: WebSocket):
                     return
                 if mode == "merge":  # listen to nothing until the app reports the merge
                     merge = maya = merged.MergedCall(ws, msg["start"]["streamSid"], publish)
+                    merge.prepare()
                     await merge.state("ready")
                     continue
                 if mode == "incoming":
@@ -187,7 +189,7 @@ async def media(ws: WebSocket):
 
                 for track, speaker in speakers.items():
                     queues[track] = asyncio.Queue()
-                    tasks.append(asyncio.create_task(sarvam_stt.transcribe(speaker, queues[track], sink)))
+                    tasks.append(asyncio.create_task(sarvam_stt.transcribe(speaker, queues[track], sink, assistant.load_profile().get("mix", ""))))
                 await publish({"type": "status", "text": "Transcribing"})
                 if helper:
                     tasks.append(asyncio.create_task(helper.start()))
@@ -258,6 +260,7 @@ async def app_socket(ws: WebSocket):
                 assistant.save_profile(str(msg.get("relationship", "")), str(msg.get("interests", "")),
                                        str(msg.get("style", "")), str(msg.get("mix", "")),
                                        str(msg.get("examples", "")))
+                later(style.learn(str(msg.get("mix", ""))[:80], str(msg.get("examples", ""))[:assistant.MOST_EXAMPLES]))
             elif msg.get("type") == "person":
                 assistant.set_person(msg)
             elif msg.get("type") == "learn" and cloud.ready():  # the owner corrected something
@@ -272,7 +275,7 @@ async def app_socket(ws: WebSocket):
                     log.error("join failed: %s: %s", type(exc).__name__, str(exc)[:200])
                     await publish({"type": "maya", "state": "failed"})
             elif msg.get("type") == "merged" and maya:
-                await maya.start()
+                await maya.start(int(msg.get("talked") or 0))
             elif msg.get("type") in ("auto", "speak", "stop"):
                 helper = maya.helper if maya else live
                 if not helper:

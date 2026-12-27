@@ -87,7 +87,13 @@ class MainActivity : Activity() {
         Calls.onChange = ::render
         Server.connect(this)
         render()
-        if (Calls.state() == null) home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
+        if (Calls.state() != null) return
+        home.refresh(roles.isRoleHeld(RoleManager.ROLE_DIALER))
+        // once, as soon as this phone knows its server and is the phone app. Later it is under My voice
+        if (roles.isRoleHeld(RoleManager.ROLE_DIALER) && SetupActivity.needed(this)) {
+            SetupActivity.offered(this)
+            startActivity(Intent(this, SetupActivity::class.java))
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) =

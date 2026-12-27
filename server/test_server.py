@@ -118,41 +118,101 @@ def test_merged_call_sends_nothing_to_sarvam_before_merge():
     asyncio.run(run())
 
 
-def test_auto_mode_speaks_one_reply_and_stop_ai_ends_it(monkeypatch):
+LOUD = b"\x00" * 160  # 20 ms at full volume
+
+
+def talker(monkeypatch, reply, spoken, wait=0.0):
+    """An assistant whose model says [reply] and whose voice only notes what it was asked to say."""
     import asyncio
     from types import SimpleNamespace as NS
 
     import assistant
+    sent = []
 
-    spoken = []
-
-    async def fake_speak(self, text):
-        spoken.append(text)
-
-    async def reply(**_):
+    async def model(**_):
         async def chunks():
-            yield NS(choices=[NS(delta=NS(content='You: "Aama, super da."'))])
+            for piece in reply:
+                await asyncio.sleep(wait)
+                yield NS(choices=[NS(delta=NS(content=piece))])
         return chunks()
 
-    async def run():
-        async def nothing(_):
-            pass
+    async def voice(**kw):
+        spoken.append(kw["text"])
+        yield LOUD * 2
 
-        helper = assistant.Assistant(nothing, nothing, "sid")
-        helper.client = NS(chat=NS(completions_v2=reply))
-        monkeypatch.setattr(assistant.Assistant, "_speak", fake_speak)
-        helper.auto = True
-        await helper._suggest(0)  # nothing heard yet: stays quiet
-        helper.lines, helper.turns = ["Them: it rained"], 1
-        await helper._suggest(0)
-        await helper._speak_task
-        await helper._suggest(0)  # the same turn is not answered twice
+    async def send(m):
+        sent.append(m)
+    helper = assistant.Assistant(send, send, "sid")
+    helper.client = NS(chat=NS(completions_v2=model), voice_cloning=NS(convert_stream=voice))
+    helper.auto = True
+    monkeypatch.setattr(assistant.voice_clone, "saved", lambda *_: {"voice_id": "v"})
+    monkeypatch.setattr(assistant, "load_profile", lambda: {"mix": "Tanglish"})
+    return helper, sent
+
+
+def test_auto_mode_speaks_one_reply_and_stop_ai_ends_it(monkeypatch):
+    import asyncio
+    spoken = []
+
+    async def run():
+        helper, sent = talker(monkeypatch, ["feeling: happy\n", "ஆமா, super! Work ", "எப்டி போகுது?"], spoken)
+        await helper._reply()  # nothing heard yet: stays quiet
+        helper.heard({"final": True, "text": "it rained"})
+        await asyncio.sleep(0.6)
+        assert helper.speaking and helper.lines[-1] == "You: ஆமா, super! Work எப்டி போகுது?"
+        assert [m["event"] for m in sent if "event" in m] == ["media", "media", "mark"]
+        helper.played()
+        await helper._reply()  # the same turn is not answered twice
         helper.heard({"final": True, "text": "so much"})
         await helper.stop_ai()
         await asyncio.sleep(0.6)
 
     asyncio.run(run())
-    assert spoken == ["Aama, super da."]
+    assert spoken == ["ஆமா, super!", "Work எப்டி போகுது?"]  # the first sentence didn't wait for the second
+
+
+def test_a_reply_is_dropped_unheard_if_they_go_on(monkeypatch):
+    import asyncio
+
+    async def run():
+        helper, sent = talker(monkeypatch, ["feeling: calm\n", "அப்டியா?"], [])
+        helper.heard({"final": True, "text": "நான் போனேன்"})
+        await asyncio.sleep(0.15)
+        helper.heard({"final": False, "text": "அப்புறம்"})
+        await asyncio.sleep(0.5)
+        assert not sent and helper.lines == ["Them: நான் போனேன்"]
+        helper.heard({"final": True, "text": "அப்புறம் வந்து"})  # not the end of a thought: wait longer
+        await asyncio.sleep(0.6)
+        assert not sent
+        await asyncio.sleep(0.6)
+        assert helper.speaking
+        helper.heard({"final": False, "text": "இல்ல இல்ல நான் சொல்றேன்"})  # talking over her
+        await asyncio.sleep(0.05)
+        assert not helper.speaking and sent[-1]["event"] == "clear"
+
+    asyncio.run(run())
+
+
+def test_joining_mid_call_never_starts_over(monkeypatch):
+    import asyncio
+    import assistant
+    drop = assistant.drop_how_are_you
+    assert drop("வேலை தான் போயிட்டு இருக்கு. நீங்க எப்படி இருக்கீங்க?") == "வேலை தான் போயிட்டு இருக்கு."
+    assert drop("How are you?") == "" and drop("எப்படி போச்சு?") == "எப்படி போச்சு?"
+
+    async def run(speaks):
+        spoken = []
+        helper, _ = talker(monkeypatch, ["feeling: calm\n", "சரி."], spoken)
+        monkeypatch.setattr(assistant, "OPENING_WAIT", 0.05)
+        helper.joined, helper.opening = assistant.JOINED.format(ago=""), "ஆ சொல்லு."
+        await helper.start()
+        if speaks:
+            helper.heard({"final": True, "text": "hello?"})
+        await asyncio.sleep(0.6)
+        return spoken
+    assert asyncio.run(run(False)) == ["ஆ சொல்லு."]
+    assert asyncio.run(run(True)) == ["சரி."]
+    assert "never greet" in assistant.prompt({}, ["Them: hi"], "Tanglish", assistant.ONE, joined=assistant.JOINED.format(ago=""))[0]["content"]
 
 
 # ----- notes -----
@@ -305,8 +365,7 @@ def test_fillers_echo_and_casual_prompt():
     assert assistant.only_filler("ஆமா. okay!") and not assistant.only_filler("ஆமா, நாளைக்கு வரேன்")
     assert assistant.is_echo("சும்மா தான் இருக்கேன், நீ என்ன பண்ற", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
     assert not assistant.is_echo("நாளைக்கு என்ன plan?", "சும்மா தான் இருக்கேன். நீ என்ன பண்ற?")
-    assert "Tanglish sounds" in assistant.casual.guide("Tanglish")
-    assert "slangy" in assistant.casual.guide("Manglish") and not assistant.casual.guide("English")
+    assert not assistant.casual.guide("English")
 
 
 def test_room_sound_between_words_is_silenced():
@@ -358,7 +417,7 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
 
     async def stream(**kw):
         asked.update(kw)
-        yield b"abc"
+        yield LOUD
 
     async def send(m):
         sent.append(m)
@@ -371,4 +430,4 @@ def test_a_line_is_spoken_at_the_chosen_pace(monkeypatch):
     monkeypatch.setattr(assistant.voice_clone, "saved", lambda *_: {"voice_id": "v"})
     assert asyncio.run(run()) == ["You: hello"]
     assert asked["pace"] == assistant.PACE and asked["output_audio_codec"] == "mulaw"
-    assert base64.b64decode(sent[0]["media"]["payload"]) == b"abc" and sent[-1]["event"] == "mark"
+    assert base64.b64decode(sent[0]["media"]["payload"]) == LOUD and sent[-1]["event"] == "mark"

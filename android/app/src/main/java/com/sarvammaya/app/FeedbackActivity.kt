@@ -57,6 +57,9 @@ class FeedbackActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private val sound by lazy { File(cacheDir, "call-$call.wav") }
+    private var mix = "" // of the call being shown
+    private var hint: TextView? = null // where the open correction says what is happening
+    private val speech = SayIt(this) { hint?.text = it }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -88,6 +91,7 @@ class FeedbackActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        speech.cancel()
         player?.release()
         if (call != null) sound.delete() // recordings stay in the store, not on the phone
         super.onDestroy()
@@ -110,7 +114,11 @@ class FeedbackActivity : Activity() {
         }
         thread {
             fun get(path: String) = JSONObject(String(Server.fetch(Cloud.request(this, path).build())))
-            val result = runCatching { Triple(get("/stats"), get("/lessons").getJSONArray("lessons").items(), get("/calls").getJSONArray("calls").items()) }
+            val result = runCatching {
+                ratings = get("/ratings").getJSONArray("ratings").items()
+                changes = get("/changes").getJSONArray("changes").items()
+                Triple(get("/stats"), get("/lessons").getJSONArray("lessons").items(), get("/calls").getJSONArray("calls").items())
+            }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 result.fold({ (stats, lessons, calls) -> showAll(stats, lessons, calls) }) { say("Can’t reach your calls. Check the internet and come back.", INK) }
@@ -119,6 +127,41 @@ class FeedbackActivity : Activity() {
     }
 
     // ----- all calls -----
+    private var changes = emptyList<JSONObject>()
+    private var ratings = emptyList<JSONObject>()
+
+    /** Where a language stands with native speakers: only they can pass it. */
+    private fun nativeCheck() {
+        val mix = Server.profile(this, "mix").ifEmpty { return }
+        val r = ratings.firstOrNull { it.getString("mix") == mix }
+        val raters = r?.optInt("raters") ?: 0
+        val words = when {
+            r == null -> "Nobody has checked her $mix yet. It takes 3 native speakers."
+            r.optBoolean("passed") -> "Passed by $raters native speakers, ${r.score("maya")!!.shown()} of 5."
+            raters < 3 -> "${r.score("maya")!!.shown()} of 5 so far. ${3 - raters} more native ${if (raters == 2) "speaker" else "speakers"} needed."
+            else -> "Not passed: ${r.score("maya")!!.shown()} of 5 from $raters people, and it takes 4."
+        }
+        heading("Native check")
+        content.addView(label(words, 17f, INK, 400), box(top = 4))
+        content.addView(pill("Ask a native speaker", WHITE, BLUE) { startActivity(NativeCheckActivity.open(this, mix)) }, box(top = 10))
+    }
+
+    /** Seconds before she answers and how far her voice moves, for the last calls: old to new, so a change shows. */
+    private fun measured(title: String, unit: String, values: List<Double>, better: (Double, Double) -> Boolean) = row().apply {
+        val first = values.first()
+        val last = values.last()
+        addView(label(title, 17f, INK, 600), box(0, weight = 1f))
+        addView(label(if (values.size == 1) "${last.shown()} $unit" else "${first.shown()} → ${last.shown()} $unit", 17f, if (values.size > 1 && better(last, first)) GREEN else INK, 700))
+    }
+
+    private fun changed(c: JSONObject) = content.addView(column().apply {
+        background = rounded(WHITE, dp(16).toFloat())
+        setPadding(dp(18), dp(12), dp(18), dp(12))
+        val kind = when (c.getString("kind")) { "voice" -> "How she sounds"; "hearing" -> "How she hears"; else -> "What she says" }
+        addView(label("$kind  ·  ${DateUtils.getRelativeTimeSpanString(c.getLong("at"), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)}", 14f, BLUE, 600))
+        addView(label(c.getString("text"), 17f, INK, 400), box(top = 2))
+    }, box(top = 10))
+
     private fun heading(text: String, top: Int = 30) = content.addView(label(text, 24f, INK, 700, wide = true), box(top = top))
 
     private fun card() = column().apply {
@@ -147,6 +190,23 @@ class FeedbackActivity : Activity() {
                     addView(label("${it.score("score")!!.shown()}  ·  ${it.optInt("said")} lines$more", 16f, GREY, 400).apply { gravity = Gravity.END }, box(0, weight = 1f))
                 }, box(top = 10))
             }
+        }
+
+        val recent = calls.take(10).reversed()
+        val waits = recent.mapNotNull { it.score("wait") }
+        val ranges = recent.mapNotNull { it.score("range") }
+        if (waits.isNotEmpty()) content.addView(measured("Quiet before she answers", "sec", waits) { now, then -> now < then }, box(top = 14))
+        if (ranges.isNotEmpty()) content.addView(measured("Ups and downs in her voice", "notes", ranges) { now, then -> now > then }, box(top = 10))
+        if (changes.isNotEmpty()) {
+            heading("What changed")
+            changes.take(5).forEach(::changed)
+        }
+
+        nativeCheck()
+        val ideas = lessons.filter { it.getString("status") == "suggested" }
+        if (ideas.isNotEmpty()) {
+            heading("Would you say this?")
+            ideas.take(5).forEach(::lesson)
         }
 
         val learned = lessons.filter { it.getString("status") == "live" || it.getString("status") == "off" }
@@ -184,6 +244,7 @@ class FeedbackActivity : Activity() {
         val swap = l.getString("kind") == "swap"
         val mine = l.getString("source") == "you"
         var on = l.getString("status") == "live"
+        val idea = l.getString("status") == "suggested"
         val from = if (mine) "from you" else "won ${l.optInt("wins")} to ${l.optInt("losses")} in a blind test"
         val words = column().apply {
             addView(label(if (swap) l.getString("before") else "“${l.getString("before")}”", 15f, GREY, 400))
@@ -196,9 +257,9 @@ class FeedbackActivity : Activity() {
             addView(words, box(0, weight = 1f))
             addView(pill("", WHITE, BLUE) {}.apply {
                 fun look() {
-                    text = if (on) "On" else "Off"
+                    text = if (on) "On" else if (idea) "Use" else "Off"
                     contentDescription = if (on) "In use. Tap to stop using it" else "Not used. Tap to use it"
-                    words.alpha = if (on) 1f else 0.45f
+                    words.alpha = if (on || idea) 1f else 0.45f
                 }
                 look()
                 setOnClickListener {
@@ -219,12 +280,13 @@ class FeedbackActivity : Activity() {
     private fun showCall(c: JSONObject) {
         content.removeAllViews()
         title.text = c.getString("name").ifEmpty { "Unknown" }
+        mix = c.getString("mix")
         val time = DateUtils.formatDateTime(this, c.getLong("started"), DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
         content.addView(label(listOf(time, length(c.getInt("seconds")), c.getString("mix")).filter { it.isNotEmpty() }.joinToString("  ·  "), 16f, GREY, 400))
         val receipt = c.getJSONObject("receipt")
         receipt.optString("summary").takeIf { it.isNotEmpty() }?.let { content.addView(label(it, 19f, INK, 500), box(top = 8)) }
         if (c.getBoolean("audio")) content.addView(playerBar(c.getInt("seconds")), box(top = 16))
-        content.addView(label("Tell Maya how you would have said it, and she’ll talk that way from the next call.", 16f, INK, 400), box(top = 16))
+        content.addView(label("Tap “I’d say…” and say it your way. She takes your words and how you say them into the next call.", 16f, INK, 400), box(top = 16))
         c.getJSONArray("lines").items().forEach(::line)
         content.addView(pill("Delete this call", CREAM, RED) {
             AlertDialog.Builder(this).setMessage("Delete this call, with its recording and words? This can’t be undone.").setNegativeButton("Keep", null)
@@ -327,13 +389,22 @@ class FeedbackActivity : Activity() {
         val better = l.optString("better")
         val field = input("How would you say it?", l.optString("fix").ifEmpty { better }, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
         val save = pill("Teach her", BLUE, WHITE) {}
+        val note = label(SayIt.NOTE, 15f, GREY, 400)
+        lateinit var mic: android.widget.Button
+        mic = pill("Say it", BLUE, WHITE, R.drawable.ic_mic) {
+            hint = note
+            speech.toggle(mix, moodOf(l.optString("feeling")), "$call ${l.getInt("n")}", { mic.text = if (speech.on) "Done" else "Say it again" }) { text, full ->
+                field.setText(text)
+                note.text = if (full > 0) SayIt.progress(moodOf(l.optString("feeling")), full) else "Check the words, then tap Teach her."
+            }
+        }
         val done = label("", 15f, GREEN, 600)
 
         fun send(verdict: String, fix: String) {
             val body = Cloud.body(JSONObject().put("verdict", verdict).put("fix", fix))
             Cloud.ask(this@FeedbackActivity, Cloud.request(context, "/calls/$call/lines/${l.getInt("n")}").post(body)) { result ->
                 result.onSuccess {
-                    listOf(buttons, field, save).forEach { it.show(false) }
+                    listOf(buttons, note, mic, field, save).forEach { it.show(false) }
                     done.show(true)
                     done.text = if (verdict == "good") "She’ll keep talking like this." else "Learned: “$fix”"
                     Server.send("learn")
@@ -349,20 +420,20 @@ class FeedbackActivity : Activity() {
         if (!l.isNull("score")) buttons.addView(label("${l.getInt("score")} of 5", 14f, GREY, 400))
         buttons.addView(small("Sounds like me") { send("good", "") })
         buttons.addView(small("I’d say…") {
-            field.show(true)
-            save.show(true)
-            field.requestFocus()
+            listOf(note, mic, field, save).forEach { it.show(true) }
             save.post { save.requestRectangleOnScreen(android.graphics.Rect(0, 0, save.width, save.height + dp(24))) }
         })
         save.setOnClickListener {
             val said = field.text.toString().trim()
-            if (said.isEmpty()) field.error = "Write what you’d say" else send("formal", said)
+            if (said.isEmpty()) field.error = "Say it or write it" else send("formal", said)
         }
         addView(buttons)
-        addView(field, box(top = 4))
+        addView(note, box(top = 4))
+        addView(mic, box(top = 8))
+        addView(field, box(top = 8))
         addView(save, box(WRAP, top = 8))
         addView(done, box(WRAP, top = 6))
-        listOf(field, save, done).forEach { it.show(false) }
+        listOf(note, mic, field, save, done).forEach { it.show(false) }
         when (l.optString("verdict")) {
             "good" -> { buttons.show(false); done.show(true); done.text = "Sounds like you" }
             "formal", "wrong" -> { buttons.show(false); done.show(true); done.text = "You’d say “${l.optString("fix")}”" }

@@ -5,8 +5,12 @@ import android.os.Looper
 import android.telecom.Call
 import android.util.Log
 
-/** The call to Maya takes about 30 s to reach the phone; past this it is asked for once more. */
-private const val SLOW_MS = 35_000L
+/**
+ * A call asked for while the first is still ringing out is often lost, and one asked for on an answered line rings
+ * within about 4 s. So once the other person is there, a call that should have rung by now is asked for again.
+ */
+private const val RINGS_MS = 6_000L
+private const val MOST_ASKS = 4
 
 /**
  * Brings Maya into every call by herself: she is asked for as soon as we dial (or answer), rings us,
@@ -43,7 +47,8 @@ object Join {
 
     private var tried = false // once for each call, so a Maya who left is not called straight back
     private var askedAt = 0L
-    private var askedAgain = false
+    private var asks = 0
+    private var talkedFrom = 0L // when the other person answered
     private var cancelledAt = 0L
 
     private val timeout = Runnable {
@@ -53,13 +58,19 @@ object Join {
         }
     }
 
-    // a network may refuse a second call while the first is still ringing out
     private val askAgain = Runnable {
         if (step != Step.CALLING || Calls.maya() != null) return@Runnable
-        askedAgain = true
+        ask()
+        consider()
+    }
+
+    private fun ask() {
+        asks++
+        askedAt = System.currentTimeMillis()
+        trace("asking for Maya, time $asks")
         Server.send("join")
         main.removeCallbacks(timeout)
-        main.postDelayed(timeout, 45_000)
+        main.postDelayed(timeout, 75_000)
     }
 
     private val retry = Runnable { consider() }
@@ -84,12 +95,12 @@ object Join {
             if (step != Step.MERGING) return
             trace("waiting for merge")
             if (Calls.all().any { Calls.isConference(it) || it.parent != null }) {
-                if (!reportedMerged) Server.send("merged")
+                if (!reportedMerged) Server.send("merged", "talked" to (System.currentTimeMillis() - talkedFrom) / 1000)
                 reportedMerged = true
                 set(Step.MERGING, "Merged. Maya is starting…")
-            } else if (++mergeChecks < 30) {
-                if (mergeChecks % 6 == 0) tryMerge() // the network sometimes drops a request
-                main.postDelayed(this, 1000)
+            } else if (++mergeChecks < 120) {
+                if (mergeChecks % 12 == 0) tryMerge() // the network sometimes drops a request
+                main.postDelayed(this, 250)
             } else {
                 reset("The calls did not merge")
             }
@@ -123,6 +134,7 @@ object Join {
         val friend = Calls.all().singleOrNull { !Calls.isMaya(it) && !Calls.isConference(it) && it.parent == null }
         val state = friend?.let(Calls::stateOf)
         val maya = Calls.maya()
+        if (state == Call.STATE_ACTIVE && talkedFrom == 0L) talkedFrom = System.currentTimeMillis()
         val ringing = maya != null && Calls.stateOf(maya) == Call.STATE_RINGING
 
         // asked for, then not needed: don't let her ring on by herself
@@ -140,12 +152,10 @@ object Join {
                 return
             }
             tried = true
-            askedAgain = false
-            askedAt = System.currentTimeMillis()
+            asks = 0
             set(Step.CALLING, "Maya is joining…")
             CallService.instance?.let(Server::sendPerson)
-            Server.send("join")
-            main.postDelayed(timeout, 75_000)
+            ask()
         }
         if (step != Step.CALLING || state != Call.STATE_ACTIVE) return
         if (ringing) {
@@ -157,8 +167,9 @@ object Join {
             reportedMerged = false
             set(Step.CONNECTING, "Connecting Maya… the other person is on hold")
             main.postDelayed(pressKey, 300)
-        } else if (maya == null && !askedAgain && !main.hasCallbacks(askAgain)) {
-            main.postDelayed(askAgain, maxOf(5_000, askedAt + SLOW_MS - System.currentTimeMillis()))
+        } else if (maya == null && asks < MOST_ASKS && !main.hasCallbacks(askAgain)) {
+            // a second and a half in case the first call is only now getting through
+            main.postDelayed(askAgain, maxOf(1_500, askedAt + RINGS_MS - System.currentTimeMillis()))
         }
     }
 
@@ -176,6 +187,7 @@ object Join {
         if (left.isEmpty()) {
             reset("")
             tried = false
+            talkedFrom = 0L
         } else {
             main.postDelayed(settle, 3000)
         }
@@ -202,7 +214,7 @@ object Join {
         tryMerge()
         mergeChecks = 0
         main.removeCallbacks(watchMerge)
-        main.postDelayed(watchMerge, 1000)
+        main.postDelayed(watchMerge, 250)
     }
 
     private fun tryMerge() {

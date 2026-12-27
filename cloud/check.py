@@ -15,7 +15,9 @@ app, server = f"Bearer {config.CLOUD_APP_KEY}", f"Bearer {config.CLOUD_KEY}"
 CASES = [  # method, path, key, expected
     ("GET", "/", None, 404), ("GET", "/calls", None, 404), ("GET", "/calls", "Bearer wrong", 404),
     ("GET", f"/calls/{ID}/audio", None, 404), ("GET", "/app/latest", None, 404), ("DELETE", f"/calls/{ID}", None, 404),
-    ("GET", "/calls", app, 200), ("GET", "/stats", app, 200), ("GET", "/lessons", app, 200),
+    ("GET", "/calls", app, 200), ("GET", "/stats", app, 200), ("GET", "/lessons", app, 200), ("GET", "/changes", app, 200),
+    ("GET", "/changes", None, 404), ("GET", "/ratings", app, 200), ("GET", "/ratings", None, 404),
+    ("POST", "/ratings", app, 400), ("POST", "/ratings", server, 404), ("POST", "/changes", app, 404), ("POST", "/changes", server, 400),
     ("POST", "/calls", app, 404), ("PUT", "/server", app, 404), ("POST", "/lessons", app, 404), ("PUT", "/app/1", app, 404),
     ("PUT", f"/calls/{ID}/audio", app, 404), ("GET", "/fixes", app, 404),
     ("PUT", "/server", server, 400), ("PUT", "/app/1", server, 400), ("POST", "/calls", server, 400),

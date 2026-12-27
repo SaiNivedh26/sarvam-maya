@@ -34,14 +34,18 @@ and replies or suggests what to say next in your own cloned voice.
 - **Everyday, lively and soft takes**: Maya picks the one that fits how the other person feels.
 - **Easy to read aloud**: passages are mixed the way people talk and spelled in English letters, like "Naan weekend call panren, okay va?"
 - **Language mixes**: Tanglish, Manglish, Hinglish, Tenglish, Kanglish, Benglish or your own, with a separate choice for each person.
-- **Show Maya how you talk**: answer twelve everyday moments by voice or text, and she copies your wording.
+- **Teach Maya by talking**: the first time you open the app, answer ten everyday questions out loud. She learns your words, how much English you use and the sound of your voice, then shows you what she noticed.
+- **Yours alone**: your answers and corrections shape only your Maya.
 
 **Feedback loop**
 
 - **Every call Maya spoke on**: play the recording, read it, and tap any line to hear it.
 - **A score for sounding like a friend**: another model marks each of her lines and suggests a more casual one.
 - **Tell her what you'd say**: your wording is used from the next call.
-- **What she has learned**: every lesson is listed with a switch to turn it off.
+- **Say it, don't type it**: speak a correction, and she keeps the way you said it as well as the words.
+- **Would you say this?**: lines that won a blind test wait for your OK before she uses them.
+- **What changed**: how quickly she answers and how lively she sounds, before and after, with every lesson on its own switch.
+- **Native check**: hand the phone to a native speaker, who scores her replies mixed with your real answers without knowing which is which. A language passes with three people at 4 of 5 or more.
 
 **Updates**
 
@@ -65,19 +69,24 @@ The server and the app have separate secret keys. Anyone without one gets an emp
 
 1. After a call, a second model scores each of Maya's lines and writes how a friend would have said it.
 2. Problems that keep coming up in one language become a candidate lesson for that language only.
-3. The lesson is tried on conversations it has never seen, judged blind in both orders, and goes live only on a clear win.
-4. Your own corrections skip the test, and any lesson can be switched off.
+3. The lesson is tried on lines from your other calls, judged blind in both orders, and is suggested to you only on a clear win.
+4. She starts using it when you say yes. Your own corrections skip the test, and any lesson can be switched off.
 
 ### Natural replies
 
 - **The call as turns**: the model gets the conversation as back-and-forth messages, reacts first, then adds something of its own in a few words.
-- **Spoken language**: casual spoken forms and example exchanges guide the wording, together with your own saved lines.
+- **Your way of talking**: her wording comes from your own answers, not from a built-in list. In a mix you haven't taught her, she keeps to simple, neutral speech.
+- **Meets the listener halfway**: she follows how much English they use and how fast they talk, and uses simpler words if they seem lost.
+- **Joins mid-call**: she has a short opening line ready before the calls merge, and skips the hello you already said.
+- **Checks what she heard**: an English word is believed only if it sounds like what was said.
 - **One reply per turn**: Maya listens while she speaks, and ignores her own echo and a bare "okay" or "ஆமா".
 - **Clean-up before speaking**: hesitation sounds, repeated pet words like "டா" and back-to-back questions are trimmed.
 
 ### Natural voice
 
 - **Recording clean-up**: long pauses are shortened, sound between words is silenced and background noise is removed before cloning.
+- **Ups and downs**: the melody in your recording is widened a little before cloning, so it isn't flattened on the phone.
+- **Overlapping steps**: she starts writing and voicing a reply while the other person is finishing, and drops it if they go on.
 - **Pace**: speech runs at 1.15 times normal speed and shifts slightly with the other person's mood.
 - **One accent for the whole call**, chosen from the language mix.
 
@@ -94,13 +103,14 @@ How Maya has grown, from the point of view of someone using her:
 | | At first | Now |
 | --- | --- | --- |
 | **Joining a call** | You added her and merged the calls yourself | She joins by herself when you dial or answer |
-| **Her voice** | Your voice, but slow and with long pauses | Your voice at an everyday talking speed, with a steady flow |
-| **How she talks** | Polite, written-sounding lines | Short, casual lines, the way friends talk |
+| **Her voice** | Your voice, but slow and with long pauses | Your voice at an everyday talking speed, with its ups and downs |
+| **How she talks** | Polite, written-sounding lines | Your own words and short forms, learned from your answers |
 | **Languages** | Mostly English | Tanglish, Manglish, Hinglish and more, chosen for each person |
 | **Conversation** | Answered line by line, often with another question | Reacts first, takes turns and says it more simply if they didn't follow |
 | **Knowing people** | Every caller was the same | Knows who they are to you and what you last talked about |
 | **After a call** | A blank note to fill in | A printed receipt with the summary and what to do next |
-| **Getting better** | The same wording every time | Learns from your corrections after each call |
+| **Answering** | A long quiet gap before each reply | Replies while the conversation is still warm |
+| **Getting better** | The same wording every time | Learns from your spoken corrections and shows what changed |
 | **Getting started** | Typed each person in | Picks up your phone's contacts and recent calls |
 
 ## Requirements
@@ -199,14 +209,14 @@ Pair once. When the tunnel address changes, the app finds the new one by itself.
 Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
 
 ```powershell
-.venv\Scripts\python.exe server\publish_app.py 0.3 "What is new"
+.venv\Scripts\python.exe server\publish_app.py 0.4 "What is new"
 ```
 
 ## Use
 
 1. In the app, tap **Make Maya my phone app**.
-2. Tap **My voice**, choose the mix you talk in and record 10 to 15 seconds in a quiet room, in the lively tone you want Maya to have.
-3. Under **What would you say?**, answer the moments the way you would on the phone.
+2. Answer the ten questions out loud in a quiet room, the way you would on the phone. To do it again or add a mix, open **My voice**.
+3. Tap **Hear her** to check how she sounds. You can also record a take of 10 to 15 seconds under **My voice**.
 4. Tap **People**, then **From your phone**, to add someone. Set who they are to you and how you talk with them.
 5. Make or answer a call. Maya joins it by herself; tap **Talk myself** to take over.
 6. Afterwards, keep the receipt, and open **Feedback loop** to correct anything she said.

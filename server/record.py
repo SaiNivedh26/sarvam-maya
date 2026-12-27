@@ -13,6 +13,7 @@ import assistant
 import cloud
 import loop
 import notes
+import review
 
 log = logging.getLogger("maya.record")
 QUIET = b"\xff"  # silence in mu-law
@@ -115,6 +116,7 @@ async def write_receipt(rec: Recording) -> dict:
 async def finish(rec: Recording, publish) -> None:
     """After hanging up: print the receipt first, since the owner is waiting for it, then store and learn."""
     receipt = {}
+    found = await review.look(rec)
     try:
         receipt = await write_receipt(rec)
     except Exception as exc:
@@ -125,10 +127,11 @@ async def finish(rec: Recording, publish) -> None:
     try:
         about = {k: rec.person.get(k, "") for k in ("name", "relationship")}
         kept = await cloud.ask("POST", "/calls", {"id": rec.id, "started": rec.started, "seconds": rec.now // 1000, "mix": rec.mix,
-                                                  "receipt": receipt, "lines": rec.lines, **about})
+                                                  "receipt": {**receipt, "wait": found["wait"], "range": found["range"]}, "lines": rec.lines, **about})
         if kept:
             sound = await asyncio.to_thread(rec.sound)
             await cloud.ask("PUT", f"/calls/{rec.id}/audio", content=sound, timeout=120)
+            await review.improve(rec, found)
             await loop.after_call(rec.id, rec.lines, rec.mix, about["relationship"])
     except Exception as exc:
         log.error("keeping the call failed: %s", type(exc).__name__)

@@ -8,6 +8,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -125,7 +126,16 @@ object Server {
         sendProfile(context)
     }
 
-    private fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
+    /** One answer, here and in the private store. */
+    fun saveAnswers(context: Context, mix: String, answers: List<String>) {
+        saveExamples(context, mix, answers)
+        if (!Cloud.ready(context)) return
+        val all = JSONArray(SITUATIONS.zip(answers).map { (moment, text) -> JSONObject().put("moment", moment).put("text", text) })
+        val request = Cloud.request(context, "/answers").put(Cloud.body(JSONObject().put("mix", mix).put("answers", all))).build()
+        kotlin.concurrent.thread { runCatching { fetch(request) } }
+    }
+
+    fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
         .filter { it.second.isNotBlank() }.joinToString("\n") { "${it.first}: ${it.second}" }
 
     private fun sendProfile(context: Context) {

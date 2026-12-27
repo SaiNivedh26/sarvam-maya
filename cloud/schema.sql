@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS lines (
   PRIMARY KEY (call_id, n)
 );
 CREATE INDEX IF NOT EXISTS lines_unlearned ON lines (learned, verdict);
--- status: waiting (seen, not tested), live, rejected, off (the owner's choice)
+-- status: waiting (seen, not tested), suggested (won its test, the owner decides), live, rejected, off (the owner's choice)
 CREATE TABLE IF NOT EXISTS lessons (
   id TEXT PRIMARY KEY, mix TEXT NOT NULL, kind TEXT NOT NULL, before TEXT NOT NULL, after TEXT NOT NULL,
   source TEXT NOT NULL, status TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 1,
@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS lessons (
 );
 CREATE TABLE IF NOT EXISTS answers (
   mix TEXT NOT NULL, moment TEXT NOT NULL, text TEXT NOT NULL, changed INTEGER NOT NULL, PRIMARY KEY (mix, moment)
+);
+-- what Maya changed about herself, in words for the owner
+CREATE TABLE IF NOT EXISTS changes (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, call_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ratings (
+  mix TEXT NOT NULL, rater TEXT NOT NULL, maya REAL NOT NULL, own REAL NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mix, rater)
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS releases (

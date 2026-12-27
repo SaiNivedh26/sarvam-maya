@@ -1,16 +1,23 @@
 """The owner's cloned voice: create, preview, delete. App requests only."""
 import array
+import asyncio
 import io
 import json
 import logging
+import random
 import secrets
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sarvamai import SarvamAI
 
+import casual
 import config
+import delivery
+import sarvam_stt
+import style
 
 log = logging.getLogger("maya.voice")
 STORE = config.DATA_DIR / "voice.json"
@@ -131,10 +138,15 @@ def mood_of(feeling: str) -> str:
 
 def saved(mix: str = "", feeling: str = "") -> dict | None:
     """The voice to speak with: this mix's take for the mood, its everyday take, or the owner's main voice."""
-    use = book()["use"].get(mix, {})
-    if chosen := use.get(mood_of(feeling)) or use.get("everyday"):
-        return {"voice_id": chosen}
-    return json.loads(STORE.read_text()) if STORE.exists() else None
+    b, mood = book(), mood_of(feeling)
+    use = b["use"].get(mix, {})
+    main = json.loads(STORE.read_text()) if STORE.exists() else None
+    take = use.get(mood) or use.get("everyday") or (main and main["voice_id"])
+    if not take:
+        return None
+    # the version of that take tuned for the mood. Until it is ready, the take as it was recorded
+    voice = b.get("tuned", {}).get(take, {}).get(mood, {}).get("voice_id") or take
+    return {"voice_id": voice, "take": take, "language": (main or {}).get("language", "en-IN")}
 
 
 def mine() -> list:
@@ -143,7 +155,7 @@ def mine() -> list:
         found = sarvam().voice_cloning.list_voices(limit=50).data.voices
     except Exception as exc:
         raise fail("Loading voices", exc)
-    return sorted((v for v in found if v.source == "cloned" and v.status == "active"), key=lambda v: v.created_at, reverse=True)
+    return sorted((v for v in found if v.source == "cloned" and v.status == "active" and v.name != "maya-tuned"), key=lambda v: v.created_at, reverse=True)
 
 
 def check(voice_id: str) -> None:
@@ -171,9 +183,9 @@ def voices(mix: str = ""):
     found = mine()
     listed = {v.id for v in found}
     # what is really heard in this mix: its own take, or the main voice until it has one
-    everyday = use.get("everyday") if use.get("everyday") in listed else main and main["voice_id"]
+    everyday = use.get("everyday") if use.get("everyday") in listed else main and main["take"]
     return {"voices": [{
-        "id": v.id, "name": "" if v.name == "maya-owner" else v.name, "language": v.language,
+        "id": v.id, "name": "From your answers" if b["takes"].get(v.id, {}).get("spoken") else "" if v.name == "maya-owner" else v.name, "language": v.language,
         "made": int(v.created_at.timestamp() * 1000), "seconds": round(v.sample_duration_seconds or 0),
         "mix": b["takes"].get(v.id, {}).get("mix", ""), "mood": b["takes"].get(v.id, {}).get("mood", "everyday"),
         "using": [m for m in MOODS if (everyday if m == "everyday" else use.get(m)) == v.id]} for v in found]}
@@ -186,7 +198,8 @@ def create(file: UploadFile = File(...), language: str = Form(...), consent: str
         raise HTTPException(400, "Consent is required")
     if language not in SAMPLES or mood not in MOODS:
         raise HTTPException(400, "Unsupported language")
-    audio = io.BytesIO(hush(tighten(file.file.read(5_000_000))))
+    clip = hush(tighten(file.file.read(5_000_000)))
+    audio = io.BytesIO(clip)
     try:
         created = sarvam().voice_cloning.create_voice(
             file=("reference.wav", audio, "audio/wav"), name="maya-owner", language=language,
@@ -202,6 +215,7 @@ def create(file: UploadFile = File(...), language: str = Form(...), consent: str
     keep(b)
     if mood == "everyday" or not STORE.exists():  # the newest everyday take is also the main voice
         STORE.write_text(json.dumps({"voice_id": voice_id, "language": language, "consented_at": int(time.time())}))
+    delivery.in_background(lambda: delivery.tune_take(voice_id, language))
     return {"exists": True, "language": language, "id": voice_id}
 
 
@@ -217,19 +231,73 @@ def choose(voice_id: str = Form(...), mix: str = Form(...), mood: str = Form("ev
 
 
 @router.post("/transcribe")
-def transcribe(file: UploadFile = File(...)):
-    """How the owner said an example line, in the mix they really use. Stores nothing."""
-    audio = io.BytesIO(file.file.read(2_000_000))
+def transcribe(file: UploadFile = File(...), mix: str = Form(""), mood: str = Form("everyday"), about: str = Form(""),
+               consent: str = Form("")):
+    """What the owner said, in the words they really used. With consent, how they said it goes into Maya's voice."""
+    from assistant import MIX_CODES
+    clip = file.file.read(2_000_000)
+    mix = mix[:80]
+    language = MIX_CODES.get(casual.language(mix))
+    def write(mode):
+        return sarvam().speech_to_text.transcribe(file=("example.wav", io.BytesIO(clip), "audio/wav"), model="saaras:v4",
+                                                  mode=mode, language_code=language or "unknown").transcript.strip()
     try:
-        heard = sarvam().speech_to_text.transcribe(
-            file=("example.wav", audio, "audio/wav"), model="saaras:v4", mode="codemix",
-            language_code="unknown").transcript.strip()
+        # codemix keeps spoken forms and English letters but can invent the English, so the plain one checks it
+        with ThreadPoolExecutor(2) as two:
+            plain, mixed = two.map(write, ("transcribe", "codemix"))
+        heard = sarvam_stt.settle(plain, mixed)
     except Exception as exc:
         log.error("example transcription failed: %s", type(exc).__name__)  # never the words
         raise HTTPException(502, "Couldn't hear that. Try again, or type it.")
     if not heard:
         raise HTTPException(422, "I couldn't hear that. Try again, or type it.")
-    return {"text": heard[:200]}
+    reply = {"text": heard[:200]}
+    if consent == "true" and mood in MOODS and delivery.keep(clip, mix, mood, about):
+        have = delivery.seconds(mix, mood)
+        reply["voice"] = min(100, round(have / delivery.ENOUGH * 100))  # how close this mood is to a voice of its own
+        if have >= delivery.ENOUGH:
+            delivery.in_background(lambda: delivery.rebuild(mix, mood, language or "en-IN"))
+    return reply
+
+
+@router.post("/style")
+async def learn_style(mix: str = Form(...), examples: str = Form("")):
+    """Learn how the owner talks from their answers, and say what was noticed so they can check it."""
+    made = await style.learn(mix[:80], examples[:assistant_limit()])
+    return {"ready": made.get("answers", 0) >= style.ENOUGH, "answers": made.get("answers", 0), "need": style.ENOUGH,
+            "english": round(made.get("english", 0) * 100), "words": made.get("words", 0),
+            "forms": list(made.get("forms", {}).values())[:8]}
+
+
+def assistant_limit() -> int:
+    from assistant import MOST_EXAMPLES
+    return MOST_EXAMPLES
+
+
+@router.post("/check")
+async def native_check(mix: str = Form(...), examples: str = Form("")):
+    """A blind set for a native speaker: Maya's replies and the owner's own, shuffled, to the same everyday moments.
+    Nothing from a real call is in it."""
+    import assistant
+    pairs = [(m.strip(), a.strip()) for line in examples[:assistant.MOST_EXAMPLES].splitlines() for m, _, a in [line.partition(": ")] if a.strip()]
+    if len(pairs) < style.ENOUGH:
+        raise HTTPException(409, "Finish the setup in this language first.")
+    pairs = random.sample(pairs, min(8, len(pairs)))
+    made = await asyncio.gather(*(assistant.answer(mix, f"({m})") for m, _ in pairs), return_exceptions=True)
+    if any(isinstance(m, Exception) or not m for m in made):
+        raise HTTPException(502, "Couldn't get Maya's replies. Try again.")
+    # four of the owner's among eight, so raters can't tell which are Maya's, and the owner's score is the yardstick
+    items = [{"moment": m, "text": t, "maya": True} for (m, _), t in zip(pairs, made)]
+    items += [{"moment": m, "text": a, "maya": False} for m, a in random.sample(pairs, 4)]
+    random.shuffle(items)
+    return {"items": items}
+
+
+@router.delete("/spoken")
+def forget(mix: str = ""):
+    """Delete the recordings of spoken answers. Voices already made from them are deleted like any other take."""
+    delivery.forget(mix[:80])
+    return {"ok": True}
 
 
 @router.post("/preview")
@@ -238,7 +306,8 @@ def preview(voice_id: str = Form(""), language: str = Form("")):
     from assistant import PACE
     voice = saved()
     if voice_id:
-        check(voice_id)
+        check(voice_id)  # and play it the way it is heard on a call
+        voice_id = book().get("tuned", {}).get(voice_id, {}).get("everyday", {}).get("voice_id") or voice_id
     elif voice:
         voice_id, language = voice["voice_id"], language or voice["language"]
     else:
@@ -262,6 +331,11 @@ def delete(voice_id: str):
         raise fail("Delete", exc)
     b = book()
     b["takes"].pop(voice_id, None)
+    for tuned in {m["voice_id"] for m in b.get("tuned", {}).pop(voice_id, {}).values()}:
+        try:
+            sarvam().voice_cloning.delete_voice(tuned)
+        except Exception as exc:
+            log.error("deleting a tuned voice failed: %s", type(exc).__name__)
     for use in b["use"].values():
         for mood in [m for m, v in use.items() if v == voice_id]:
             del use[mood]

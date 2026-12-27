@@ -14,15 +14,24 @@ from datetime import date
 
 from sarvamai import AsyncSarvamAI
 
+import httpx
+
 import casual
 import config
+import delivery
+import style
 import voice_clone
 from casual import MIXES
 
 log = logging.getLogger("maya.ai")
 PROFILE = config.DATA_DIR / "profile.json"
 LULL = 0.6  # extra quiet after their last line before suggesting
-AUTO_LULL = 0.4  # shorter when Maya answers by herself
+# Maya writes and voices her reply as soon as they stop, but holds it this long in case they go on
+AUTO_LULL = 0.3
+UNFINISHED_LULL = 0.9  # when their last word shows there is more to come
+UNFINISHED = re.compile(r"(?:,|\b(?:and|but|so|because|then|um+|uh+)|(?<!\S)(?:ஆனா|அப்புறம்|அதனால|அதான்|வந்து|പക്ഷേ|പിന്നെ|और|लेकिन|पर|"
+                        r"तो|मतलब|కానీ|అప్పుడు|ಆದ್ರೆ|ಆಮೇಲೆ|কিন্তু|আর|মানে))[\s.…]*$", re.I)
+OPENING_WAIT = 1.2  # seconds after joining before Maya picks the talk up herself
 # How they seem, and how fast to answer them. The cloned voice has no emotion setting, only pace.
 FEELINGS = {"happy": 1.04, "excited": 1.07, "calm": 1.0, "loving": 0.98, "lonely": 0.95, "tired": 0.97, "worried": 0.97,
             "sad": 0.94, "upset": 0.97}
@@ -66,6 +75,17 @@ unless they said so. Do not assume anything from gender or region.
 The words are read aloud: punctuate for feeling with ? ! and commas. Never write "...", never join
 a suffix to an English word with a hyphen (write "TVல"), and never write hesitation sounds like
 Hmm, Uh, Haha, ம்ம் or ஆ."""
+
+# Maya always comes in after the owner has picked up and talked
+JOINED = """
+
+I have already been talking with them on this call{ago}. Hello and how-are-you are done. The line just went quiet for
+a few seconds. So never greet, never ask how they are, and never act as if the call is starting: carry on. If they
+mention something from before that isn't shown, go along with it lightly; don't ask what they mean."""
+OPENING = "(The line went quiet for a few seconds and is back. In 3 to 6 words, hand the talk back to them, like: ஆ சொல்லு, இப்ப கேக்குதா?)"
+HOW_ARE_YOU = re.compile(r"how are (?:you|things)|how have you been|எப்[டப]\S*\s+இருக்க|സുഖമാണോ|സുഖല്ലേ|എങ്ങനെ(?:യുണ്ട്| ഉണ്ട്| ഇരിക്ക)|"
+                         r"कैसे (?:हो|हैं)|कैसी (?:हो|हैं)|ఎలా ఉన్నా|ಹೇಗಿದ್[ದಯ]|কেমন আছ|কেমন আছিস", re.I)
+
 
 FEEL = f"\nStart with one line, exactly 'feeling: ' and how they seem now, one of: {', '.join(FEELINGS)}. Then a new line."
 ONE = FEEL + "\nAfter that, write only the words I say next: one turn, at most 18 words."
@@ -210,6 +230,15 @@ def drop_question(line: str) -> str:
 PET = re.compile(r"(?<!ட்)(?<!ண்)டா(?=[\s,.!?]|$)|(?<!\S)(?:டி|ഡാ|da|bro|yaar|यार)(?=[\s,.!?]|$)", re.I)
 
 
+SENTENCE = re.compile(r"(.+?[.!?।]+)\s+(?=\S)", re.S)
+
+
+def drop_how_are_you(line: str) -> str:
+    """The line without a how-are-you, if anything else is in it. Mid-call it sounds like the call starting over."""
+    parts = re.split(r"(?<=[.!?।])\s+", line.strip())
+    return " ".join(p for p in parts if not HOW_ARE_YOU.search(p))
+
+
 def ease_pet_words(line: str, lines: list[str]) -> str:
     """At most one "டா" in a line, and none if one of my last four lines had it: models say it every time."""
     mine = [l for l in lines if l.startswith("You: ")][-4:]
@@ -300,9 +329,10 @@ def build_context(profile: dict, lines: list[str]) -> str:
             + "\n\nThe call so far:\n" + ("\n".join(lines[-12:]) or "Nothing yet. Give openers."))
 
 
-def prompt(profile: dict, lines: list[str], mix: str, shape: str, trying: list[dict] = (), again: bool = False) -> list[dict]:
+def prompt(profile: dict, lines: list[str], mix: str, shape: str, trying: list[dict] = (), again: bool = False,
+           joined: str = "") -> list[dict]:
     about = build_context(profile, lines).partition("\n\nThe call so far:")[0]
-    return [{"role": "system", "content": STYLE + casual.guide(mix, trying) + shape + "\n\n" + about
+    return [{"role": "system", "content": STYLE + casual.guide(mix, trying) + shape + "\n\n" + about + joined
              + ("\n\nThis turn: ask nothing. React and say your own bit." if again else "")}, *as_chat(lines)]
 
 
@@ -340,7 +370,9 @@ class Assistant:
         # mixed: one stream carries both people, so a line may be from either side
         self.label = "Heard" if mixed else "Them"
         self.publish, self.twilio_send, self.stream_sid = publish, twilio_send, stream_sid
-        self.client = AsyncSarvamAI(api_subscription_key=config.SARVAM_API_KEY)
+        # connections stay open between turns, so a reply never waits for a new one
+        self.client = AsyncSarvamAI(api_subscription_key=config.SARVAM_API_KEY, httpx_client=httpx.AsyncClient(
+            timeout=60, follow_redirects=True, limits=httpx.Limits(keepalive_expiry=120)))
         self.lines: list[str] = []
         self.suggestions: list[str] = []
         self.set_id = 0
@@ -349,54 +381,199 @@ class Assistant:
         self.feeling = ""
         self.saying = ""  # the line being spoken
         self.turns = self.answered = 0  # their turns, and how many have had a reply
-        self._speak_task = self._suggest_task = None
-        self._tts_lock = asyncio.Lock()
+        self._speak_task = self._suggest_task = self._cut_task = None
+        self.joined = ""  # what the model is told when Maya comes in mid-call
+        self.opening = ""  # a line ready to say if nobody speaks once she is in
+        self.ended = 0.0  # when they last stopped talking
+        self.began = 0.0  # when the line being heard started
+        self.rates: list[float] = []  # how fast they talk, in letters a second
 
     # ----- suggestions -----
     async def start(self):
-        self._suggest_task = asyncio.create_task(self._suggest(0))
+        self._suggest_task = asyncio.create_task(self._open() if self.joined else self._suggest(0))
+
+    async def prepare(self):
+        """Before the calls are merged: open the connections and have a first line ready. Nobody is listened to yet."""
+        self.joined = JOINED.format(ago="")
+        mix = person.get("mix") or load_profile().get("mix", "")
+        try:
+            async with asyncio.timeout(8):
+                reply = await self.client.chat.completions_v2(
+                    model=MODEL, max_tokens=60, temperature=0.7, reasoning_effort="none",
+                    messages=prompt(load_profile(), [], mix, ONE, joined=self.joined)[:1] + [{"role": "user", "content": OPENING}])
+            line = clean_line(split_feeling(reply.choices[0].message.content or "")[1])
+            if line and not HOW_ARE_YOU.search(line) and not casual.spelled_out(line, mix) and len(line.split()) <= 9:
+                self.opening = casual.loosen(line, mix)
+        except Exception as exc:
+            log.error("no opening line: %s", type(exc).__name__)
+
+    async def _open(self):
+        """They were left on hold, so if they wait for us, pick the talk up. If they speak first, answer that."""
+        await asyncio.sleep(OPENING_WAIT)
+        if self.auto and self.opening and not self.lines:
+            self.set_id += 1
+            self.suggestions = [self.opening]
+            await self.speak(self.set_id, 0)
+        elif not self.auto:
+            await self._suggest(0)
 
     def heard(self, event: dict):
         """A transcript of the other person. New speech cancels a pending suggestion."""
         if self.speaking and is_echo(event["text"], self.saying):
             return
+        if self.speaking and self.auto and len(event["text"].split()) >= 3 and not only_filler(event["text"]):
+            self._cut_task = asyncio.create_task(self.stop())  # they are talking over her: let them
         if self._suggest_task:
             self._suggest_task.cancel()
+        self.began = self.began or time.monotonic()
         if event["final"]:
+            took = time.monotonic() - self.began - 0.2  # captions start about 0.2 s later than they end
+            if took > 0.6 and len(event["text"].split()) >= 3:
+                self.rates.append(len(event["text"].replace(" ", "")) / took)
+            self.began = 0.0
             # with the owner's mic muted, every line is the other person's
             self.lines.append(f"{'Them' if self.auto else self.label}: {event['text']}")
+            self.ended = time.monotonic()
             # an "mm" or "okay" after our reply is not a turn to answer
             if not (self.auto and self.answered and only_filler(event["text"])):
                 self.turns += 1
-            self._suggest_task = asyncio.create_task(self._suggest(AUTO_LULL if self.auto else LULL))
+            self._suggest_task = asyncio.create_task(self._reply() if self.auto else self._suggest(LULL))
 
-    async def _suggest(self, wait: float):
-        await asyncio.sleep(wait)
-        auto = self.auto
+    async def _reply(self):
+        """Answer the turn that just ended. Writing and voicing start at once and overlap, and the sound is held until
+        it is clear they have finished. New speech before that cancels all of it, so they never notice."""
         # never cut off the reply that is still playing
         for _ in range(200):
-            if not (auto and self.speaking):
+            if not self.speaking:
                 break
             await asyncio.sleep(0.1)
-        if auto and (not self.lines or self.turns == self.answered > 0):
+        if not self.lines or self.turns == self.answered > 0:
             return  # let them speak first, and answer each turn once
-        profile = load_profile()
-        again = auto and asked(self.lines)  # two questions running sounds like an interview
+        profile, turns, started = load_profile(), self.turns, time.monotonic()
         mix = person.get("mix") or profile.get("mix", "")
-        turns = self.turns
+        again = asked(self.lines)  # two questions running sounds like an interview
+        lines, heard_at = list(self.lines), self.ended or started
+        parts: list[tuple[str, asyncio.Queue]] = []  # each sentence and its sound
+        work: list[asyncio.Task] = []
+        more = asyncio.Event()
+        feeling = ""
+
+        def add(text: str):
+            sound = asyncio.Queue()
+            parts.append((text, sound))
+            work.append(asyncio.create_task(self._voice(text, mix, feeling, sound)))
+            more.set()
+
+        async def tidy(text: str) -> str:
+            line = clean_line(text)
+            if line and casual.spelled_out(line, mix):
+                line = await in_script(self.client, line, mix)
+            line = casual.loosen(line, mix) if line else ""
+            if self.joined:
+                line = drop_how_are_you(line) or ("" if parts else line)
+            return ease_pet_words(line, lines + ["You: " + t for t, _ in parts]) if line else ""
+
+        async def write():
+            nonlocal feeling
+            reply, taken = "", 0
+            stream = await self.client.chat.completions_v2(
+                model=MODEL, max_tokens=250, temperature=0.7, top_p=0.95, stream=True,
+                reasoning_effort="none",  # left unset this model thinks first: seconds of silence, or no reply
+                messages=prompt(profile, lines, mix, ONE, again=again, joined=self.joined + self._listener()))
+            async for chunk in stream:
+                if not chunk.choices or not chunk.choices[0].delta.content:
+                    continue
+                reply += chunk.choices[0].delta.content
+                feeling, said = split_feeling(reply)
+                # the first sentence goes to the voice while the rest is still being written
+                if not taken and "\n" in reply and (first := SENTENCE.match(said.lstrip())) and len(first[1]) > 5:
+                    if text := await tidy(first[1]):
+                        taken = len(said) - len(said.lstrip()) + first.end()
+                        add(text)
+            feeling, said = split_feeling(reply)
+            rest = said[taken:].strip()
+            if again:  # with something said already, a lone question at the end can go
+                rest = "" if parts and rest.endswith("?") and not re.search(r"[.!]\s", rest) else drop_question(rest)
+            if rest and (text := await tidy(rest)):
+                add(text)
+            log.info("reply written in %.2fs", time.monotonic() - started)
+
+        writer = asyncio.create_task(write())
+        work.append(writer)
+        writer.add_done_callback(lambda _: more.set())
+        try:
+            while not parts and not writer.done():
+                more.clear()
+                await more.wait()
+            if writer.done() and writer.exception():
+                raise writer.exception()
+            if not parts:
+                return
+            head = await parts[0][1].get()  # the first sound is ready
+            lull = UNFINISHED_LULL if UNFINISHED.search(self.lines[-1]) else AUTO_LULL
+            await asyncio.sleep(max(0.0, heard_at + lull - time.monotonic()))
+            if not self.auto:
+                return
+            # from here new speech no longer cancels the reply; only talking over her or Stop AI does
+            self._speak_task, self._suggest_task = asyncio.current_task(), None
+            self.speaking, self.answered = True, turns
+            if feeling != self.feeling:
+                self.feeling = feeling
+                await self.publish({"type": "feeling", "value": feeling})
+            self.set_id += 1
+            self.suggestions = []
+            await self.publish({"type": "suggestions", "id": self.set_id, "items": []})
+            log.info("speaking %.2fs after they stopped", time.monotonic() - heard_at + 0.4)
+            at, sent, said = 0, False, []
+            while True:
+                if at == len(parts):
+                    if writer.done():
+                        break
+                    more.clear()
+                    if at == len(parts) and not writer.done():
+                        await more.wait()
+                    continue
+                text, sound = parts[at]
+                self.saying = " ".join([*said, text])
+                part_sent = False
+                while (audio := head if head is not None else await sound.get()) is not None:
+                    head = None
+                    part_sent = sent = True
+                    await self._play(audio)
+                head = None
+                if part_sent:
+                    said.append(text)
+                at += 1
+            await self._said(" ".join(said), sent)
+        except Exception as exc:
+            log.error("reply failed: %s: %s", type(exc).__name__, str(exc)[:200])
+            if self._speak_task is asyncio.current_task():
+                self.speaking = False
+        finally:
+            for task in work:
+                task.cancel()
+
+    def _listener(self) -> str:
+        return style.listener([l.partition(": ")[2] for l in self.lines if l.startswith("Them: ")])
+
+    async def _suggest(self, wait: float):
+        """Three lines for the owner to pick from."""
+        await asyncio.sleep(wait)
+        if self.auto:
+            return await self._reply()  # switched on while waiting
+        profile = load_profile()
+        mix = person.get("mix") or profile.get("mix", "")
         started = time.monotonic()
         reply, items, set_id = "", [], self.set_id + 1
         try:
             stream = await self.client.chat.completions_v2(
                 model=MODEL, max_tokens=250, temperature=0.7, top_p=0.95, stream=True,
                 reasoning_effort="none",  # left unset this model thinks first: seconds of silence, or no reply
-                messages=prompt(profile, self.lines, mix, ONE if auto else THREE, again=again))
+                messages=prompt(profile, self.lines, mix, THREE, joined=self.joined + self._listener()))
             async for chunk in stream:
                 if not chunk.choices or not chunk.choices[0].delta.content:
                     continue
                 reply += chunk.choices[0].delta.content
-                if auto:
-                    continue
                 ready = [casual.loosen(line, mix) for line in parse_suggestions(reply)]
                 if len(ready) > len(items):  # show each line as soon as it is complete
                     if not items:
@@ -411,17 +588,7 @@ class Assistant:
         if self.lines and feeling != self.feeling:  # nothing to go by before they speak
             self.feeling = feeling
             await self.publish({"type": "feeling", "value": feeling})
-        if not auto:
-            log.info("%d suggestions done in %.2fs", len(items), time.monotonic() - started)
-        elif self.auto and (line := clean_line(reply)):  # still on after the wait
-            if casual.spelled_out(line, mix):
-                line = await in_script(self.client, line, mix)
-            line = ease_pet_words(casual.loosen(drop_question(line) if again else line, mix), self.lines)
-            log.info("auto reply ready in %.2fs", time.monotonic() - started)
-            self.answered = turns
-            self.suggestions, self.set_id = [line], set_id
-            await self.publish({"type": "suggestions", "id": set_id, "items": []})
-            await self.speak(set_id, 0)
+        log.info("%d suggestions done in %.2fs", len(items), time.monotonic() - started)
 
     # ----- speaking -----
     async def speak(self, set_id: int, index: int) -> bool:
@@ -434,14 +601,27 @@ class Assistant:
         return True
 
     async def _speak(self, text: str):
-        tapped = time.monotonic()
-        async with self._tts_lock:
-            sent = False
-            mix = person.get("mix") or load_profile().get("mix", "")
-            voice = voice_clone.saved(mix, self.feeling)
+        """One whole line: something the owner tapped, or the opening."""
+        mix = person.get("mix") or load_profile().get("mix", "")
+        sound, sent = asyncio.Queue(), False
+        voicing = asyncio.create_task(self._voice(text, mix, self.feeling, sound))
+        try:
+            while (audio := await sound.get()) is not None:
+                sent = True
+                await self._play(audio)
+        finally:
+            voicing.cancel()
+        await self._said(text, sent)
+
+    async def _voice(self, text: str, mix: str, feeling: str, out: asyncio.Queue):
+        """Put the sound of a line into [out] as it is made, without dead air, then None."""
+        started, sent = time.monotonic(), False
+        try:
+            voice = voice_clone.saved(mix, feeling)
             if not voice:
                 await self.publish({"type": "status", "text": "No cloned voice saved"})
             for attempt in (1, 2) if voice else ():
+                tight = delivery.Tight()
                 try:
                     # The websocket all but ignores pace and leaves long gaps between words; this route doesn't.
                     async with asyncio.timeout(15):
@@ -449,17 +629,28 @@ class Assistant:
                                 text=speakable(text), voice_id=voice["voice_id"],
                                 language_code=voice_language(text, mix),
                                 output_audio_codec="mulaw", speech_sample_rate=8000,
-                                pace=round(PACE * FEELINGS.get(self.feeling, 1.0), 2)):
-                            if not sent:
-                                log.info("tap to first audio %.2fs", time.monotonic() - tapped)
+                                pace=round(PACE * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2)):
+                            if audio := tight.feed(audio):
+                                if not sent:
+                                    log.info("first sound in %.2fs", time.monotonic() - started)
                                 sent = True
-                            await self.twilio_send({"event": "media", "streamSid": self.stream_sid,
-                                                    "media": {"payload": base64.b64encode(audio).decode()}})
+                                out.put_nowait(audio)
+                    if rest := tight.end():
+                        sent = True
+                        out.put_nowait(rest)
                     break
                 except Exception as exc:
                     log.error("speak attempt %d failed: %s: %s", attempt, type(exc).__name__, str(exc)[:200])
                     if sent:
                         break
+        finally:
+            out.put_nowait(None)
+
+    async def _play(self, audio: bytes):
+        await self.twilio_send({"event": "media", "streamSid": self.stream_sid,
+                                "media": {"payload": base64.b64encode(audio).decode()}})
+
+    async def _said(self, text: str, sent: bool):
         if sent:
             self.lines.append(f"You: {text}")
             await self.publish({"type": "transcript", "speaker": "You (AI)", "text": text, "final": True})
@@ -491,6 +682,6 @@ class Assistant:
         await self.stop()
 
     async def close(self):
-        for task in (self._suggest_task, self._speak_task):
+        for task in (self._suggest_task, self._speak_task, self._cut_task):
             if task:
                 task.cancel()

@@ -68,7 +68,8 @@ const routes = [
   ['GET', '/calls', 'any', async ({ env, url }) => {
     const before = whole(url.searchParams.get('before')) || now() + 86_400_000;
     const { results } = await env.DB.prepare(`SELECT c.id, c.started, c.seconds, c.name, c.relationship, c.mix, c.audio > 0 AS audio,
-        json_extract(c.receipt, '$.summary') AS summary, avg(l.score) AS score,
+        json_extract(c.receipt, '$.summary') AS summary, json_extract(c.receipt, '$.wait') AS wait,
+        json_extract(c.receipt, '$.range') AS range, avg(l.score) AS score,
         sum(l.who = 'Maya') AS said, sum(l.verdict <> '') AS checked
       FROM calls c LEFT JOIN lines l ON l.call_id = c.id WHERE c.started < ? GROUP BY c.id ORDER BY c.started DESC LIMIT 50`)
       .bind(before).all();
@@ -86,7 +87,7 @@ const routes = [
   }],
   ['DELETE', `/calls/${ID}`, 'any', async ({ env, parts }) => {
     await env.FILES.delete(`calls/${parts[0]}.wav`); // first, so a recording is never left without its call
-    await env.DB.batch(['DELETE FROM lines WHERE call_id = ?', 'DELETE FROM calls WHERE id = ?']
+    await env.DB.batch(['DELETE FROM lines WHERE call_id = ?', 'DELETE FROM changes WHERE call_id = ?', 'DELETE FROM calls WHERE id = ?']
       .map((sql) => env.DB.prepare(sql).bind(parts[0])));
     return reply({ ok: true });
   }],
@@ -143,9 +144,38 @@ const routes = [
   }],
   ['POST', `/lessons/${ID}`, 'any', async ({ env, request, parts, role }) => {
     const l = await body(request);
-    if (!(role === 'app' ? ['live', 'off'] : ['live', 'rejected']).includes(l.status)) throw new Refused(400, 'Bad status');
+    if (!(role === 'app' ? ['live', 'off'] : ['suggested', 'rejected']).includes(l.status)) throw new Refused(400, 'Bad status');
     await env.DB.prepare('UPDATE lessons SET status = ?, wins = coalesce(?, wins), losses = coalesce(?, losses), changed = ? WHERE id = ?')
       .bind(l.status, role === 'server' ? whole(l.wins) : null, role === 'server' ? whole(l.losses) : null, now(), parts[0]).run();
+    return reply({ ok: true });
+  }],
+
+  // ----- what is different about Maya, newest first -----
+  ['GET', '/changes', 'any', async ({ env }) => {
+    const { results } = await env.DB.prepare('SELECT kind, text, call_id, at FROM changes ORDER BY at DESC LIMIT 30').all();
+    return reply({ changes: results });
+  }],
+  ['POST', '/changes', 'server', async ({ env, request }) => {
+    const c = await body(request);
+    if (!['voice', 'words'].includes(c.kind) || !text(c.text, 1)) throw new Refused(400, 'Bad change');
+    await env.DB.prepare('INSERT INTO changes (kind, text, call_id, at) VALUES (?,?,?,?)')
+      .bind(c.kind, text(c.text, 300), text(c.call_id, 36), now()).run();
+    return reply({ ok: true });
+  }],
+
+  // ----- native speakers' blind ratings. A language is passed by 3 people at 4 of 5 or more -----
+  ['GET', '/ratings', 'any', async ({ env }) => {
+    const { results } = await env.DB.prepare(`SELECT mix, count(*) AS raters, avg(maya) AS maya, avg(own) AS own,
+      count(*) >= 3 AND avg(maya) >= 4 AS passed FROM ratings GROUP BY mix`).all();
+    return reply({ ratings: results.map((r) => ({ ...r, passed: r.passed === 1 })) });
+  }],
+  ['POST', '/ratings', 'app', async ({ env, request }) => {
+    const r = await body(request);
+    const good = (n) => Number.isFinite(n) && n >= 1 && n <= 5;
+    if (!text(r.mix, 80) || !text(r.rater, 40).trim() || !good(r.maya) || !good(r.own)) throw new Refused(400, 'Bad rating');
+    // one vote each: rating again replaces the first
+    await env.DB.prepare('INSERT OR REPLACE INTO ratings (mix, rater, maya, own, at) VALUES (?,?,?,?,?)')
+      .bind(text(r.mix, 80), text(r.rater, 40).trim().toLowerCase(), r.maya, r.own, now()).run();
     return reply({ ok: true });
   }],
 

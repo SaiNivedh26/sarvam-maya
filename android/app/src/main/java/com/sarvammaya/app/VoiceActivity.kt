@@ -23,7 +23,6 @@ import okhttp3.FormBody
 import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.DateFormat
@@ -34,7 +33,6 @@ private const val SECONDS = 20 // the server trims this to under 15
 private const val SENTENCE_LINES =
     InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
 
-private const val EXAMPLE_SECONDS = 12
 private const val OWN_MIX = "My own mix"
 
 /** How the owner sounds in each language mix: their recorded takes, and what they would really say. */
@@ -56,6 +54,7 @@ class VoiceActivity : Activity() {
     private lateinit var next: Button
     private lateinit var record: Button
     private lateinit var hear: Button
+    private lateinit var setup: Button
 
     private var mix = MIXES[0]
     private var mood = MOODS[0]
@@ -65,10 +64,8 @@ class VoiceActivity : Activity() {
     private var scores = emptyMap<String, Double>()
     private var owner = ""
     private var player: MediaPlayer? = null
-    private var saying = false
+    private val speech = SayIt(this) { status.text = it }
 
-    @Volatile
-    private var stop = false
     private var busy = false
 
     @Volatile
@@ -87,6 +84,7 @@ class VoiceActivity : Activity() {
         heading = label("", 30f, INK, 700, wide = true)
         sums = label("", 16f, GREY, 400)
         takes = column()
+        setup = pill("", BLUE, WHITE) { keepAnswer(); startActivity(SetupActivity.open(this, mix)) }
         moods = row()
         how = label("", 16f, INK, 400)
         passage = label("", 21f, INK).apply {
@@ -141,14 +139,14 @@ class VoiceActivity : Activity() {
             }, side(box(top = 16)))
             addView(sums, side(box(top = 2)))
             addView(takes, side(box(top = 8)))
+            addView(setup, side(box(top = 14)))
             addView(label("Record a new take", 24f, INK, 700, wide = true), side(box(top = 30)))
             addView(moods, side(box(top = 10)))
             addView(how, side(box(top = 10)))
             addView(passage, box(top = 14))
             addView(consent, side(box(top = 10)))
             addView(label("What would you say?", 24f, INK, 700, wide = true), side(box(top = 28)))
-            addView(label("Answer like you would on the phone. Maya copies these before anything else. A spoken answer is sent to " +
-                "Sarvam to be written down.", 16f, INK, 400), side(box(top = 4)))
+            addView(label("Answer like you would on the phone. ${SayIt.NOTE}", 16f, INK, 400), side(box(top = 4)))
             addView(card, side(box(top = 12)))
         }
         scroll = ScrollView(this).apply { addView(content) }
@@ -168,7 +166,6 @@ class VoiceActivity : Activity() {
             })
         })
         bars(DAY_SKY, true, BLUE, false)
-        use(mix)
         loadScores()
     }
 
@@ -271,9 +268,12 @@ class VoiceActivity : Activity() {
         passage.text = PASSAGES.getValue(cloneCode(mix))[MOODS.indexOf(mood)]
         record.text = "Record\n${mood.name.lowercase()}"
         record.enable(!busy)
+        val left = SETUP_QUESTIONS - answers.take(SETUP_QUESTIONS).count { it.isNotBlank() }
+        setup.text = if (left == SETUP_QUESTIONS) "Teach Maya your $mix" else if (left > 0) "Finish your $mix setup: $left to go" else "Answer the questions again"
+        setup.enable(!busy)
         hear.enable(!busy && using("everyday") != null)
-        sayIt.enable(!busy || saying)
-        sayIt.text = if (saying) "Done" else sayIt.contentDescription.toString()
+        sayIt.enable(!busy || speech.on)
+        sayIt.text = if (speech.on) "Done" else sayIt.contentDescription.toString()
         next.enable(!busy)
     }
 
@@ -321,47 +321,15 @@ class VoiceActivity : Activity() {
         val said = answer.text.toString().replace("\n", " ").trim()
         if (said == answers[at]) return
         answers[at] = said
-        Server.saveExamples(this, mix, answers)
+        Server.saveAnswers(this, mix, answers)
         render()
-        if (!Cloud.ready(this)) return
-        val all = JSONArray(SITUATIONS.zip(answers).map { (moment, text) -> JSONObject().put("moment", moment).put("text", text) })
-        Cloud.ask(this, Cloud.request(this, "/answers").put(Cloud.body(JSONObject().put("mix", mix).put("answers", all)))) {}
     }
 
-    /** Records one answer and writes it into its box, in the words and scripts really used. */
-    private fun say() {
-        if (saying) {
-            stop = true
-            return
-        }
-        if (!micReady()) return
-        busy = true
-        saying = true
-        stop = false
-        render()
-        thread {
-            val clip = runCatching {
-                recordWav(EXAMPLE_SECONDS, { stop || closed }) { left -> runOnUiThread { status.text = "Listening… $left s left" } }
-            }.getOrNull()
-            runOnUiThread {
-                busy = false
-                saying = false
-                if (closed) return@runOnUiThread
-                if (clip == null) {
-                    status.text = "Recording failed."
-                    render()
-                    return@runOnUiThread
-                }
-                val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                    .addFormDataPart("file", "example.wav", clip.toRequestBody("audio/wav".toMediaType()))
-                    .build()
-                call("Writing it down…", request("/clone/transcribe").post(body).build()) {
-                    answer.setText(JSONObject(String(it)).getString("text"))
-                    keepAnswer()
-                    status.text = "Check it, and fix anything Maya got wrong."
-                }
-            }
-        }
+    /** One spoken answer: its words go into the box, and its sound into her voice. */
+    private fun say() = speech.toggle(mix, moodOf(at), SITUATIONS[at], { busy = speech.on; render() }) { text, full ->
+        answer.setText(text)
+        keepAnswer()
+        status.text = if (full > 0) SayIt.progress(moodOf(at), full) else "Check it, and fix anything Maya got wrong."
     }
 
     private fun micReady(): Boolean {
@@ -376,6 +344,11 @@ class VoiceActivity : Activity() {
         return true
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!busy) use(mix) // setup may have just added answers and a voice
+    }
+
     override fun onPause() {
         keepAnswer()
         super.onPause()
@@ -383,6 +356,7 @@ class VoiceActivity : Activity() {
 
     override fun onDestroy() {
         closed = true
+        speech.cancel()
         player?.release()
         super.onDestroy()
     }

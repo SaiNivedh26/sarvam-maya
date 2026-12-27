@@ -17,6 +17,7 @@ import assistant
 import casual
 import cloud
 import config
+import style
 
 log = logging.getLogger("maya.loop")
 GRADER = "sarvam-105b"  # not the model that writes the lines, so she doesn't mark her own work
@@ -24,24 +25,6 @@ SEEN_ENOUGH = 2  # a word swap must turn up more than once
 BATCH = 3  # rewrites tested together: one alone changes too little to measure
 MOST_TESTED = 4
 running = asyncio.Lock()
-
-# never shown to the writer, and unlike the examples in casual.py
-HELD_OUT = {
-    "Tamil": ["Traffic செம்மயா இருந்துச்சு, இப்ப தான் வீட்டுக்கு வந்தேன்.", "அம்மா உன்ன பத்தி கேட்டாங்க.", "Interview நல்லா போச்சு!",
-              "உடம்பு சரியில்ல, fever மாதிரி இருக்கு.", "நீ என்ன பண்ணிட்டு இருக்க?", "என் friend என்கூட பேசவே மாட்டேங்குறான்.",
-              "அந்த படம் பாத்தியா?", "நேத்து ஏன் call எடுக்கல?"],
-    "Malayalam": ["Traffic ഭയങ്കരം ആയിരുന്നു, ഇപ്പോ വീട്ടിൽ എത്തിയതേ ഉള്ളൂ.", "അമ്മ നിന്നെ പറ്റി ചോദിച്ചു.", "Interview നന്നായി പോയി!",
-                  "നല്ല സുഖമില്ല, പനി പോലെ.", "നീ എന്താ ചെയ്യുന്നേ?", "എന്റെ friend എന്നോട് മിണ്ടുന്നില്ല.", "ആ പടം കണ്ടോ?",
-                  "ഇന്നലെ എന്താ call എടുക്കാഞ്ഞേ?"],
-    "Hindi": ["Traffic बहुत था, अभी घर पहुँचा।", "मम्मी तुम्हारे बारे में पूछ रही थीं।", "Interview अच्छा गया!", "तबियत ठीक नहीं है, fever जैसा लग रहा है।",
-              "क्या चल रहा है?", "मेरा friend मुझसे बात ही नहीं कर रहा।", "वो movie देखी?", "कल phone क्यों नहीं उठाया?"],
-    "Telugu": ["Traffic చాలా ఉంది, ఇప్పుడే ఇంటికి వచ్చా.", "అమ్మ నీ గురించి అడిగింది.", "Interview బాగా జరిగింది!", "ఒంట్లో బాలేదు, fever లా ఉంది.",
-               "ఏం చేస్తున్నావ్?", "నా friend నాతో మాట్లాడట్లేదు.", "ఆ సినిమా చూశావా?", "నిన్న call ఎందుకు ఎత్తలేదు?"],
-    "Kannada": ["Traffic ತುಂಬಾ ಇತ್ತು, ಈಗ ಮನೆಗ್ ಬಂದೆ.", "ಅಮ್ಮ ನಿನ್ ಬಗ್ಗೆ ಕೇಳ್ತಿದ್ರು.", "Interview ಚೆನ್ನಾಗ್ ಆಯ್ತು!", "ಹುಷಾರಿಲ್ಲ, fever ತರ ಇದೆ.",
-                "ಏನ್ ಮಾಡ್ತಿದ್ಯಾ?", "ನನ್ friend ನನ್ ಜೊತೆ ಮಾತೇ ಆಡ್ತಿಲ್ಲ.", "ಆ movie ನೋಡಿದ್ಯಾ?", "ನಿನ್ನೆ call ಯಾಕೆ ತೆಗೀಲಿಲ್ಲ?"],
-    "Bengali": ["Traffic খুব ছিল, এই বাড়ি ফিরলাম।", "মা তোমার কথা জিজ্ঞেস করছিল।", "Interview ভালো হয়েছে!", "শরীর ভালো না, জ্বর জ্বর লাগছে।",
-                "কী করছো?", "আমার friend আমার সাথে কথাই বলছে না।", "ওই movie টা দেখেছো?", "কাল call ধরোনি কেন?"],
-}
 
 GRADE = """You judge how natural one line sounds on a phone call between two people who know each other in India.
 The speaker mixes {spoken}. They are talking to: {who}.
@@ -104,17 +87,20 @@ def read_grade(reply: str, text: str) -> dict | None:
 
 async def grade(lines: list[dict], mix: str, who: str) -> list[dict]:
     """How spoken each of Maya's lines sounds. One question for each line: asked together, the grader mixes them up."""
-    name = casual.language(mix)
+    own = "\n".join(style.said(assistant.person.get("examples") or assistant.load_profile().get("examples", ""))[:10])
     prompt = GRADE.format(spoken=assistant.speak_as(mix), who=who or "a friend",
-                          forms=f"Spoken {name} looks like: {casual.SPOKEN[name]}\n" if name else "")
+                          forms=f"This is how the speaker really talks. Suggest nothing more formal than this:\n{own}\n" if own else "")
     few = asyncio.Semaphore(6)
 
     async def one(line):
         them = before(lines, line["n"])
         async with few:
             made = read_grade(await ask(prompt, f"They said: {them}\nThe line to judge: {line['text']}", 400), line["text"])
-        if made and echoes(made["better"], them):
+        # graders like to "correct" சாப்டேன் into the book form. Those would teach her the wrong way
+        if made and (echoes(made["better"], them) or style.is_bookish(made["better"], mix)):
             made["better"] = ""
+        if made:
+            made["words"] = [(a, b) for a, b in made["words"] if not style.is_bookish(b, mix)]
         return made and {"n": line["n"], **made}
     made = await asyncio.gather(*(one(l) for l in lines if l["who"] == "Maya"), return_exceptions=True)
     return [g for g in made if isinstance(g, dict)]
@@ -171,6 +157,8 @@ async def take_fixes() -> int:
     found = (await cloud.ask("GET", "/fixes") or {}).get("fixes", [])
     for f in found:
         after = f["fix"] or (f["text"] if f["verdict"] == "good" else "")
+        if f["fix"]:
+            await cloud.ask("POST", "/changes", {"kind": "words", "text": f"She now says “{f['fix']}”, not “{f['text']}”.", "call_id": f["call_id"]})
         if after and f["them"]:
             await cloud.ask("POST", "/lessons", {"mix": f["mix"], "kind": "example", "before": f["them"],
                                                  "after": after, "source": "you"})
@@ -191,12 +179,23 @@ async def duel(mix: str, them: str, now: str, new: str) -> int:
     return {("2", "1"): 1, ("1", "2"): -1}.get(votes, 0)
 
 
+async def real_moments(mix: str, seen: set[str]) -> list[str]:
+    """Things people really said to the owner in this mix, that the lessons being tested have not seen."""
+    calls = [c for c in (await cloud.ask("GET", "/calls") or {}).get("calls", []) if c["mix"] == mix][:6]
+    found = await asyncio.gather(*(cloud.ask("GET", f"/calls/{c['id']}") for c in calls))
+    said = [l["text"] for c in found if c for l in c["lines"] if l["who"] != "Maya" and len(l["text"].split()) >= 3]
+    return [t for t in dict.fromkeys(said) if t not in seen]
+
+
 async def trial(mix: str, trying: list[dict]) -> tuple[int, int]:
     """Maya with the new examples against Maya as she is, on moments neither has seen."""
     async def one(them):
         now, new = await asyncio.gather(assistant.answer(mix, them), assistant.answer(mix, them, trying))
         return await duel(mix, them, now, new)
-    moments = HELD_OUT[casual.language(mix)] * 2  # twice, since the same line gets a different reply each time
+    moments = await real_moments(mix, {l["before"] for l in trying})
+    if len(moments) < 6:
+        return 0, 0
+    moments = moments[:8] * 2  # twice, since the same line gets a different reply each time
     results = await asyncio.gather(*(one(them) for them in moments), return_exceptions=True)
     results = [r for r in results if isinstance(r, int)]
     return results.count(1), results.count(-1)
@@ -212,7 +211,7 @@ async def test_lessons(lessons: list[dict]) -> int:
         votes = await asyncio.gather(*(agrees(prompt, "Yes or no?", model) for model in (GRADER, assistant.MODEL, "gemma4")))
         yes = sum(votes)
         passed += yes == len(votes)
-        await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "live" if yes == len(votes) else "rejected",
+        await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "suggested" if yes == len(votes) else "rejected",
                                                        "wins": yes, "losses": len(votes) - yes})
 
     for name in {casual.language(l["mix"]) for l in waiting}:
@@ -225,7 +224,7 @@ async def test_lessons(lessons: list[dict]) -> int:
         passed += len(batch) if better else 0
         log.info("%s: %d lessons won %d and lost %d", name, len(batch), wins, losses)
         for l in batch:
-            await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "live" if better else "rejected", "wins": wins, "losses": losses})
+            await cloud.ask("POST", f"/lessons/{l['id']}", {"status": "suggested" if better else "rejected", "wins": wins, "losses": losses})
     return passed
 
 
