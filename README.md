@@ -13,12 +13,13 @@ and replies or suggests what to say next in your own cloned voice.
 **Calls**
 
 - **Default phone app** (Android): answer, hang up, mute and speaker controls.
-- **Maya joins by herself**: as soon as you dial or answer, she rings your phone through Twilio and the app merges the calls.
+- **Maya joins by herself**: as soon as you dial or answer, she rings your phone through Twilio and the app merges the calls. If a ring gets lost, the app answers her next one.
 - **Live transcripts** with Sarvam Saaras, including code-mixed speech.
 - **Auto replies**: your mic is muted and Maya answers the other person by herself.
 - **Suggestions**: tap **Talk myself** to take over and pick from three suggested lines.
 - **How they seem**: the call screen shows the other person's mood, and replies adapt to it.
 - **Stop AI**: cuts off speech immediately.
+- **Works without a cable**: the app reaches the server over any internet, and reconnects by itself after the phone puts it to sleep.
 
 **People**
 
@@ -53,13 +54,16 @@ and replies or suggests what to say next in your own cloned voice.
 
 - **From inside the app**: Maya notices a new version, asks, checks the download and installs it.
 
+## Flow diagram
+
+From setting up your voice, through a live call, to what Maya learns afterwards:
+
+![How Sarvam Maya works: setup, during a call, and the feedback loop after it](docs/maya-flow.svg)
+
 ## How it works
 
-```
-Phone (Kotlin app) <--WebSocket--> Python server <--> Sarvam (speech to text, LLM, voice cloning)
-        |                               |
-        +------- merged call ------- Twilio media stream
-```
+The Kotlin app talks to a Python server, which connects the call's audio from Twilio to Sarvam's speech to text,
+language models and voice cloning.
 
 Replies are written by `deepseekv4.1-flash-1214` on Sarvam and streamed as 8 kHz audio into the call.
 API keys stay on the computer running the server.
@@ -125,7 +129,7 @@ How Maya has grown, from the point of view of someone using her:
 - A Twilio account with a voice number, your mobile as a verified or callable number,
   and voice permission for your country
 - A Cloudflare account, and Node 22.19+ for `wrangler`
-- [cloudflared](https://github.com/cloudflare/cloudflared/releases) saved as `tools/cloudflared.exe`
+- `cloudflared` saved as `tools/cloudflared.exe`
 
 ## Setup
 
@@ -137,7 +141,7 @@ twilio_sid=...
 twilio_auth_token=...
 twilio_number=+1XXXXXXXXXX
 target_number=+91XXXXXXXXXX
-maya_cloud_url=https://maya-cloud.<your-subdomain>.workers.dev
+maya_cloud_url=<your Worker's address>
 maya_cloud_server_key=<long random text>
 maya_cloud_app_key=<another long random text>
 ```
@@ -201,11 +205,8 @@ Install it:
 adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Pair it with the server (debug builds):
-
-```powershell
-adb shell am start -n com.sarvammaya.app/.MainActivity --es url (Get-Content server\data\public_url) --es token (Get-Content .pairing_token)
-```
+Pair it on the app's **Server** page. The address is in `server/data/public_url` and the token in `.pairing_token`.
+Both stay on your computer and are ignored by Git.
 
 Pair once. When the tunnel address changes, the app finds the new one by itself.
 
