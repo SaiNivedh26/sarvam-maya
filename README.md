@@ -86,6 +86,7 @@ The server and the app have separate secret keys. Anyone without one gets an emp
 
 - **Recording clean-up**: long pauses are shortened, sound between words is silenced and background noise is removed before cloning.
 - **Ups and downs**: the melody in your recording is widened a little before cloning, so it isn't flattened on the phone.
+- **Pauses where you'd breathe**: replies are punctuated for speaking, and a comma or full stop is a pause you can hear.
 - **Overlapping steps**: she starts writing and voicing a reply while the other person is finishing, and drops it if they go on.
 - **Pace**: speech runs at 1.15 times normal speed and shifts slightly with the other person's mood.
 - **One accent for the whole call**, chosen from the language mix.

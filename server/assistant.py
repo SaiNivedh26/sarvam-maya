@@ -72,7 +72,10 @@ Happy or excited: share it and stay on their news.
 said, or the talk has run dry. Never list memories, mention notes, or say a planned thing happened
 unless they said so. Do not assume anything from gender or region.
 
-The words are read aloud: punctuate for feeling with ? ! and commas. Never write "...", never join
+The words are read aloud, and every mark is a pause you can hear. So punctuate the way I'd breathe:
+a comma after an opening word or a name, and between two thoughts; a full stop when a thought ends;
+! where I'd light up; ? on a question. Never run more than about five words without a mark, and
+never put one inside a phrase that is said in one breath. Never write "...", never join
 a suffix to an English word with a hyphen (write "TVல"), and never write hesitation sounds like
 Hmm, Uh, Haha, ம்ம் or ஆ."""
 
@@ -230,6 +233,7 @@ def drop_question(line: str) -> str:
 PET = re.compile(r"(?<!ட்)(?<!ண்)டா(?=[\s,.!?]|$)|(?<!\S)(?:டி|ഡാ|da|bro|yaar|यार)(?=[\s,.!?]|$)", re.I)
 
 
+BETWEEN = b"\xff" * 8 * 300  # 300 ms between two sentences, which are voiced apart and come without their own pause
 SENTENCE = re.compile(r"(.+?[.!?।]+)\s+(?=\S)", re.S)
 
 
@@ -538,6 +542,8 @@ class Assistant:
                 part_sent = False
                 while (audio := head if head is not None else await sound.get()) is not None:
                     head = None
+                    if sent and not part_sent:
+                        audio = BETWEEN + audio
                     part_sent = sent = True
                     await self._play(audio)
                 head = None
@@ -621,7 +627,7 @@ class Assistant:
             if not voice:
                 await self.publish({"type": "status", "text": "No cloned voice saved"})
             for attempt in (1, 2) if voice else ():
-                tight = delivery.Tight()
+                tight = delivery.Tight(text)
                 try:
                     # The websocket all but ignores pace and leaves long gaps between words; this route doesn't.
                     async with asyncio.timeout(15):

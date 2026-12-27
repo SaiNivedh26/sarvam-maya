@@ -8,6 +8,7 @@ import asyncio
 import io
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -269,12 +270,17 @@ def in_background(work) -> None:
 
 # ----- pauses -----
 class Tight:
-    """Takes the dead air out of her voice as it streams: 8 kHz mu-law in, the same without long gaps out."""
+    """Takes the dead air out of her voice as it streams: 8 kHz mu-law in, the same without stuck gaps out.
+
+    The voice pauses by itself where the line has a comma or a full stop, and those pauses stay: without them she
+    recites. A line gets as many of them as it has marks, so a gap in the middle of a thought is still cut."""
     STEP = 160  # 20 ms
     KEEP = 7  # 140 ms between words is a breath; longer sounds stuck
+    PAUSE = 22  # 440 ms, the longest pause at a mark
 
-    def __init__(self):
+    def __init__(self, text: str = ""):
         self.rest, self.quiet, self.started = b"", 0, False
+        self.pauses = len(re.findall(r"[,.!?।]+(?=\s+\S)", text))
 
     def feed(self, chunk: bytes) -> bytes:
         self.rest += chunk
@@ -284,10 +290,12 @@ class Tight:
             # mu-law stores loudness upside down: the 7 low bits are 127 for silence and 0 for full scale
             loud = sum(127 - (b & 127) for b in frame) / self.STEP
             if loud > 12:
+                if self.quiet > self.KEEP and self.started:
+                    self.pauses -= 1
                 self.started, self.quiet = True, 0
             else:
                 self.quiet += 1
-                if not self.started or self.quiet > self.KEEP:
+                if not self.started or self.quiet > (self.PAUSE if self.pauses > 0 else self.KEEP):
                     continue
             out += frame
         return bytes(out)

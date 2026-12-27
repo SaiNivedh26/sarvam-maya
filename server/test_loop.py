@@ -272,6 +272,18 @@ def test_dead_air_inside_a_line_is_taken_out():
     assert len(made) == 3200 + 2 * delivery.Tight.KEEP * 160
 
 
+def test_pauses_stay_only_where_the_line_has_marks():
+    word, quiet = b"\x10" * 1600, b"\xff" * 8000
+
+    def seconds_of_pause(text):
+        tight = delivery.Tight(text)
+        return len(tight.feed(word + quiet + word + quiet + word) + tight.end()) - 4800
+    keep, pause = delivery.Tight.KEEP * 160, delivery.Tight.PAUSE * 160
+    assert seconds_of_pause("one two three.") == 2 * keep
+    assert seconds_of_pause("one, two three.") == pause + keep
+    assert seconds_of_pause("one, two. three?") == 2 * pause
+
+
 def test_review_measures_the_wait_and_the_liveliness():
     import audioop
     import review
