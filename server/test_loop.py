@@ -319,6 +319,26 @@ def test_a_blind_test_counts_votes_for_the_right_side(monkeypatch):
     assert rhythm.of("Hinglish")["take"] == "t" and "x" not in rhythm.sessions
 
 
+def test_a_settled_mix_can_be_tested_again(monkeypatch):
+    class Fake:
+        saved = {"voice_id": "v", "take": "t"}
+
+        def __init__(self, mix):
+            pass
+
+    async def answer(mix, them):
+        return f"Nothing much {them}, how are you?"
+
+    async def pair(voice, mine, what, other, line):
+        return {"what": what, "line": line, "now": b"n", "new": b"o"}
+    monkeypatch.setattr(rhythm, "Voice", Fake)
+    monkeypatch.setattr(assistant, "answer", answer)
+    monkeypatch.setattr(rhythm, "pair", pair)
+    rhythm.keep("English", take="t", lost=[["marks", "light"], ["pause", 300], ["pace", 1.25], ["pace", 1.05]])
+    made = asyncio.run(rhythm.test("English", "one\ntwo\nthree"))
+    assert len(made["pairs"]) == 9 and not any("," in p["text"] for p in made["pairs"])
+
+
 def test_only_lines_in_the_mixs_own_script_are_compared():
     assert rhythm.fit("ఇంకా లేదు, నువ్వు తిన్నావా bro?", "Tenglish") and rhythm.fit("Nothing much, how are you?", "English")
     assert not rhythm.fit("Nenu kuda miss chestunnanu, chala rojulu.", "Tenglish")

@@ -188,9 +188,9 @@ async def test(mix: str = Form(...), moments: str = Form(...)):
     mix, mine, voice = mix[:80], of(mix[:80]), Voice(mix[:80])
     if voice.saved["take"] != mine["take"]:
         mine = {**mine, "lost": []}  # what lost in another voice may win in this one
+    if not any(rival(mine, w) for w in STEPS):
+        mine = {**mine, "lost": []}  # all compared: go round again, since ears and voices change
     tested = {w: other for w in STEPS if (other := rival(mine, w)) is not None}
-    if not tested:
-        raise HTTPException(409, "Nothing left to compare. Start over to test again.")
     asked = [m.strip()[:80] for m in moments.splitlines() if m.strip()][:12]
     made = await asyncio.gather(*(assistant.answer(mix, f"({m})") for m in asked), return_exceptions=True)
     lines = list(dict.fromkeys(m for m in made if isinstance(m, str) and fit(m, mix)))
