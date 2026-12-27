@@ -19,6 +19,7 @@ import httpx
 import casual
 import config
 import delivery
+import ears
 import rhythm
 import style
 import voice_clone
@@ -29,9 +30,13 @@ PROFILE = config.DATA_DIR / "profile.json"
 LULL = 0.6  # extra quiet after their last line before suggesting
 # Maya writes and voices her reply as soon as they stop, but holds it this long in case they go on
 AUTO_LULL = 0.3
-UNFINISHED_LULL = 0.9  # when their last word shows there is more to come
+UNFINISHED_LULL = 1.0  # when their last word shows there is more to come
 UNFINISHED = re.compile(r"(?:,|\b(?:and|but|so|because|then|um+|uh+)|(?<!\S)(?:ஆனா|அப்புறம்|அதனால|அதான்|வந்து|പക്ഷേ|പിന്നെ|और|लेकिन|पर|"
                         r"तो|मतलब|కానీ|అప్పుడు|ಆದ್ರೆ|ಆಮೇಲೆ|কিন্তু|আর|মানে))[\s.…]*$", re.I)
+ENOUGH_QUIET = 0.6  # seconds without a sound from them before Maya starts
+TALKED_OVER = 0.4  # seconds of their voice over hers before she stops and listens
+PICK_UP = 2.5  # after a bare "mm", how long to leave the floor to them
+MOST_PICK_UPS = 2  # in a row, so she never talks on alone
 OPENING_WAIT = 1.2  # seconds after joining before Maya picks the talk up herself
 # How they seem, and how fast to answer them. The cloned voice has no emotion setting, only pace.
 FEELINGS = {"happy": 1.04, "excited": 1.07, "calm": 1.0, "loving": 0.98, "lonely": 0.95, "tired": 0.97, "worried": 0.97,
@@ -52,7 +57,10 @@ How a good turn goes:
    never bounce their own question back twice.
 Keep it to one or two short bits, mostly 4 to 14 words. Loose grammar is right: drop the words
 people drop. Never open two turns the same way. Pet words like டா, bro or yaar: hardly ever, only with
-a friend or sibling, never as a habit. Never repeat their words back, announce what you
+a friend or sibling, never as a habit. Say their name, or Amma, Acha, Ammumma, bro and the like, almost never: once near the start is plenty. Respect
+is in the verb and a gentle tone, not in saying the word again, and often "you" can be left out too.
+Never tell them again that I am here or listening, or to rest, and never ask what was already asked.
+Never repeat their words back, announce what you
 will say, or use formal or assistant-like phrases.
 
 Language: follow "How to speak" below, and copy the wording and amount of mixing from my examples.
@@ -62,10 +70,12 @@ use another language.
 
 If they didn't get what I said (what?, huh?, புரியல, can't hear), put my last line differently and
 simpler; never ask them to explain. If their words make no sense or sound like a TV or people
-nearby, don't guess: ask them to say it again. If they only say hello or ask whether I can hear,
+nearby, don't guess: ask them to say it again, in three or four words. If they only say hello or ask whether I can hear,
 just answer that. Lines marked Heard may come from either of us.
 
-Say nothing about me that isn't given below: no invented events, food, places or news. Never say
+Say nothing about me that isn't given below: no invented events, dishes, places or news. Asked if I ate or what I'm
+doing, answer in two or three plain words with no details. Never say
+where someone is or that something is done unless it is below: say I'll check. Never say
 yes, or that I am free, to a plan, date, payment or promise: stall the way friends do.
 Sad, lonely, worried, tired or upset: go soft, stay with that feeling, no jokes, no quick fixes.
 Happy or excited: share it and stay on their news.
@@ -158,7 +168,7 @@ MIX_CODES = {"Tamil": "ta-IN", "Malayalam": "ml-IN", "Hindi": "hi-IN", "Telugu":
              "Bengali": "bn-IN"}
 # how to carry each relationship, matched as a word inside what the owner wrote
 TONES = {
-    "mother": "warm and caring, respectful forms of address, ask after health and food",
+    "mother": "warm, caring and at ease, the way a grown child talks to their mother",
     "father": "respectful and warm, steady, not too chatty",
     "grandparent": "very respectful and patient, simple words, gentle",
     "grandmother": "very respectful and patient, simple words, gentle",
@@ -168,7 +178,7 @@ TONES = {
     "brother": "casual and teasing, very informal",
     "sister": "casual and teasing, very informal",
     "child": "gentle and encouraging, simple words",
-    "relative": "friendly and polite, respectful forms of address",
+    "relative": "friendly and polite, respectful verb forms",
     "friend": "casual, informal forms of address, joke freely when the mood allows",
     "colleague": "friendly but professional, no pet names or teasing",
     "manager": "polite and professional, concise, no slang or teasing",
@@ -178,12 +188,14 @@ TONES = {
 
 
 # words that only show the other person is still there
-FILLERS = {"ஆ", "ஆமா", "ஆமாம்", "ம்", "ம்ம்", "சரி", "ஓகே", "ok", "okay", "hmm", "mm", "yeah", "ya", "haan"}
+FILLERS = set("""ஆ ஆமா ஆமாம் ம் ம்ம் சரி ஓகே ஓ ആ ആഹ് ആഹാ ഓ ഓഹ് മ മ് മ്മ് ഉം ഹാ ഹും ശരി ഓക്കെ ഓകെ അതെ हाँ हां हम्म हूँ अच्छा ठीक है
+ఆ ఊ హా సరే అవును ಆ ಹಾ ಹ್ಮ್ ಸರಿ ಹೌದು হ্যাঁ হুম আচ্ছা ঠিক আছে ok okay hmm mm mhm yeah ya yes haan oh ah""".split())
 
 
 def only_filler(text: str) -> bool:
-    words = [w.strip(".,!?…").lower() for w in text.split()]
-    return all(w in FILLERS for w in words if w)
+    """A sound that means "go on". With a question mark it means "what?", which wants an answer."""
+    words = [w.strip(".,!…").lower() for w in text.split()]
+    return "?" not in text and all(w in FILLERS for w in words if w)
 
 
 def is_echo(heard: str, said: str) -> bool:
@@ -253,6 +265,33 @@ def ease_pet_words(line: str, lines: list[str]) -> str:
     out = re.sub(r"\s+(?=[,.!?]|$)", "", PET.sub(swap, line))
     out = re.sub(r"\s{2,}", " ", re.sub(r"^[\s,.!?]+", "", out)).strip()
     return out or line
+
+
+# what people call their elders, on its own and not inside another word (அம்மாவுக்கு is about her, not to her)
+KIN = {
+    "mother": "അമ്മ അമ്മേ അമ്മാ அம்மா मम्मी माँ मां అమ్మ అమ్మా ಅಮ್ಮ ಅಮ್ಮಾ মা আম্মু amma amme mummy mom ma",
+    "father": "അച്ഛൻ അച്ഛാ അച്ഛ അച്ചാ അപ്പാ അപ്പ அப்பா அச்சா पापा నాన్న నాన్నా ಅಪ್ಪ ಅಪ್ಪಾ বাবা acha achha appa dad papa",
+    "grand": "അമ്മൂമ്മ അമ്മൂമ്മേ അമ്മുമ്മ അമ്മുമ്മേ അമ്മമ്മ അമ്മമ്മേ അമ്മാമ്മ അമ്മാമ്മേ മുത്തശ്ശി മുത്തശ്ശീ അപ്പൂപ്പൻ അപ്പൂപ്പാ മുത്തശ്ശാ "
+             "பாட்டி தாத்தா அம்மம்மா दादी नानी दादा नाना అమ్మమ్మ నానమ్మ తాతయ్య ಅಜ್ಜಿ ಅಜ್ಜ ತಾತ ঠাকুমা দিদা দাদু ammumma ammuma ammamma paati thatha",
+    "other": "ചേട്ടാ ചേച്ചി അമ്മാവാ അമ്മായി അണ്ണാ அண்ணா அக்கா மாமா அத்தை भैया दीदी चाचा मामा అన్నా అక్కా ಅಣ್ಣ ಅಕ್ಕ দাদা দিদি chetta chechi anna akka sir madam",
+}
+
+
+def ease_names(line: str, lines: list[str]) -> str:
+    """What we call them, at most once in a line and not again for the next six: saying it every time is no respect."""
+    who = person.get("relationship", "").lower()
+    kin = next((k for k in ("grand", "mother", "father") if k in who), "other")
+    words = {*KIN[kin].split(), *(w for w in person.get("name", "").split() if len(w) > 2 and w.isalpha())}
+    called = re.compile(rf"(?:,\s*)?(?<![^\s\"'(,.!?।])(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True)))})(?=[\s,.!?।]|$)", re.I)
+    left = 0 if any(called.search(l) for l in [l for l in lines if l.startswith("You: ")][-6:]) else 1
+
+    def swap(m):
+        nonlocal left
+        left -= 1
+        return m[0] if left >= 0 else ""
+    out = re.sub(r"\s+(?=[,.!?।])", "", called.sub(swap, line))
+    out = re.sub(r"([.!?।])\s*,\s*", r"\1 ", re.sub(r"^[\s,.!?।]+", "", out))
+    return re.sub(r"\s{2,}", " ", out).strip() or line
 
 
 def speak_as(mix: str) -> str:
@@ -387,6 +426,10 @@ class Assistant:
         self.opening = ""  # a line ready to say if nobody speaks once she is in
         self.ended = 0.0  # when they last stopped talking
         self.began = 0.0  # when the line being heard started
+        self.ear = ears.Ear()
+        self.picks = 0  # times she picked the talk up by herself since they last said something
+        self._playing_from, self._sent = 0.0, 0  # when this line started playing, and how much of it was sent
+        self.on_cut = None  # told what was really said of a line that was cut off
         self.rates: list[float] = []  # how fast they talk, in letters a second
 
     # ----- suggestions -----
@@ -422,8 +465,9 @@ class Assistant:
         """A transcript of the other person. New speech cancels a pending suggestion."""
         if self.speaking and is_echo(event["text"], self.saying):
             return
-        if self.speaking and self.auto and len(event["text"].split()) >= 3 and not only_filler(event["text"]):
-            self._cut_task = asyncio.create_task(self.stop())  # they are talking over her: let them
+        filler = only_filler(event["text"])
+        if self.speaking and self.auto and len(event["text"].split()) >= 2 and not filler:
+            self._cut()  # they are talking over her: let them
         if self._suggest_task:
             self._suggest_task.cancel()
         self.began = self.began or time.monotonic()
@@ -435,14 +479,54 @@ class Assistant:
             # with the owner's mic muted, every line is the other person's
             self.lines.append(f"{'Them' if self.auto else self.label}: {event['text']}")
             self.ended = time.monotonic()
-            # an "mm" or "okay" after our reply is not a turn to answer
-            if not (self.auto and self.answered and only_filler(event["text"])):
+            if not self.auto:
                 self.turns += 1
-            self._suggest_task = asyncio.create_task(self._reply() if self.auto else self._suggest(LULL))
+                self._suggest_task = asyncio.create_task(self._suggest(LULL))
+            elif not (filler and self.answered) or asked(self.lines):
+                self.turns, self.picks = self.turns + 1, 0
+                self._suggest_task = asyncio.create_task(self._reply())
+            elif not self.speaking:  # an "mm" leaves the floor open: they may go on, so give them time
+                self._pick_up()
 
-    async def _reply(self):
+    def hearing(self, sound: bytes):
+        """The live sound of the call, 20 ms at a time. Maya stops as soon as they really talk over her."""
+        self.ear.feed(sound, self.speaking)
+        if self.speaking and self.auto and self.ear.burst >= TALKED_OVER:
+            self.ear.burst = 0.0
+            self._cut()
+
+    def _cut(self):
+        if self._cut_task and not self._cut_task.done():
+            return
+        log.info("stopped to listen")
+        said = self._heard_of_line()
+        self._cut_task = asyncio.create_task(self.stop())
+        mine = [i for i, l in enumerate(self.lines) if l.startswith("You: ")]
+        if mine and self.lines[mine[-1]] == f"You: {self.saying}":
+            self.lines[mine[-1]] = f"You: {said}"
+            if self.on_cut:
+                self.on_cut(said)
+        elif said:
+            self.lines.append(f"You: {said}")
+        if not self._suggest_task or self._suggest_task.done():
+            self._pick_up()  # it may have been a cough. Real words cancel this
+
+    def _heard_of_line(self) -> str:
+        """The part of the line that had been played, judged by time."""
+        words = self.saying.split()
+        part = (time.monotonic() - self._playing_from) * 8000 / max(self._sent, 1)
+        return " ".join(words[:max(1, round(len(words) * part))]) + ("" if part >= 1 else " –")
+
+    def _pick_up(self):
+        if self.picks < MOST_PICK_UPS:
+            self.picks += 1
+            self.turns += 1
+            self._suggest_task = asyncio.create_task(self._reply(PICK_UP))
+
+    async def _reply(self, hold: float = 0):
         """Answer the turn that just ended. Writing and voicing start at once and overlap, and the sound is held until
-        it is clear they have finished. New speech before that cancels all of it, so they never notice."""
+        it is clear they have finished. New speech before that cancels all of it, so they never notice. [hold]: how long
+        to leave them the floor."""
         # never cut off the reply that is still playing
         for _ in range(200):
             if not self.speaking:
@@ -472,7 +556,8 @@ class Assistant:
             line = casual.loosen(line, mix) if line else ""
             if self.joined:
                 line = drop_how_are_you(line) or ("" if parts else line)
-            return ease_pet_words(line, lines + ["You: " + t for t, _ in parts]) if line else ""
+            mine = lines + ["You: " + t for t, _ in parts]
+            return ease_names(ease_pet_words(line, mine), mine) if line else ""
 
         async def write():
             nonlocal feeling
@@ -511,13 +596,18 @@ class Assistant:
             if not parts:
                 return
             head = await parts[0][1].get()  # the first sound is ready
-            lull = UNFINISHED_LULL if UNFINISHED.search(self.lines[-1]) else AUTO_LULL
-            await asyncio.sleep(max(0.0, heard_at + lull - time.monotonic()))
+            lull = hold or (UNFINISHED_LULL if UNFINISHED.search(lines[-1]) else AUTO_LULL)
+            await asyncio.sleep(max(0.0, (started if hold else heard_at) + lull - time.monotonic()))
+            for _ in range(200):  # never start while they are making a sound. Their words cancel this; steady noise can't stop her
+                if self.ear.quiet >= ENOUGH_QUIET:
+                    break
+                await asyncio.sleep(0.02)
             if not self.auto:
                 return
             # from here new speech no longer cancels the reply; only talking over her or Stop AI does
             self._speak_task, self._suggest_task = asyncio.current_task(), None
             self.speaking, self.answered = True, turns
+            self.ear.burst, self._playing_from, self._sent = 0.0, time.monotonic(), 0
             if feeling != self.feeling:
                 self.feeling = feeling
                 await self.publish({"type": "feeling", "value": feeling})
@@ -600,6 +690,7 @@ class Assistant:
         await self.stop()
         self.speaking = True
         self.saying = self.suggestions[index]
+        self.ear.burst, self._playing_from, self._sent = 0.0, time.monotonic(), 0
         self._speak_task = asyncio.create_task(self._speak(self.suggestions[index]))
         return True
 
@@ -651,6 +742,7 @@ class Assistant:
             out.put_nowait(None)
 
     async def _play(self, audio: bytes):
+        self._sent += len(audio)
         await self.twilio_send({"event": "media", "streamSid": self.stream_sid,
                                 "media": {"payload": base64.b64encode(audio).decode()}})
 

@@ -83,6 +83,11 @@ class Recording:
         if not maya:
             self._began = None
 
+    def cut(self, said: str) -> None:
+        """They talked over Maya: keep only what was heard of her last line."""
+        if mine := [l for l in self.lines if l["who"] == "Maya"]:
+            mine[-1]["text"] = said
+
     def sound(self) -> bytes:
         size = max(len(self.theirs), len(self.mine))
         both = [audioop.ulaw2lin(bytes(side) + QUIET * (size - len(side)), 2) for side in (self.theirs, self.mine)]

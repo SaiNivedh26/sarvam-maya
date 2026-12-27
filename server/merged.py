@@ -79,6 +79,7 @@ class MergedCall:
             self._listen()
         self.record = record.Recording(assistant.person, self.mix)
         self.helper, self.queue = self.helper_soon, self._pipe
+        self.helper.on_cut = self.record.cut
         if talked > 0:
             self.helper.joined = assistant.JOINED.format(ago=f" for about {talked} seconds")
         await self.state("on")
@@ -88,6 +89,7 @@ class MergedCall:
     def audio(self, chunk: bytes):
         if self.queue:
             self.record.heard(chunk)
+            self.helper.hearing(chunk)
             # While Maya talks for the owner, keep listening so nothing they say is lost: her own
             # voice isn't in this stream. With the owner unmuted, do not transcribe our own AI line.
             silent = self.helper.speaking and not self.helper.auto
