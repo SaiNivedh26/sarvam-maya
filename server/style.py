@@ -111,8 +111,8 @@ def listener(theirs: list[str]) -> str:
 
 
 def pace_for(rates: list[float]) -> float:
-    """Slightly slower with a slow talker, slightly faster with a fast one. [rates] are letters a second."""
+    """Slightly slower with a slow talker, and as chosen with anyone else. [rates] are beats a second."""
     if len(rates) < 3:
         return 1.0
     middle = sorted(rates[-7:])[len(rates[-7:]) // 2]
-    return round(min(1.05, max(0.92, 1 + (middle - 12) * 0.015)), 2)
+    return round(min(1.0, max(0.9, 1 + (middle - 5) * 0.04)), 2)

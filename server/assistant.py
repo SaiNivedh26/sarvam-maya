@@ -36,6 +36,7 @@ UNFINISHED = re.compile(r"(?:,|\b(?:and|but|so|because|then|um+|uh+)|(?<!\S)(?:�
 ENOUGH_QUIET = 0.6  # seconds without a sound from them before Maya starts
 TALKED_OVER = 0.4  # seconds of their voice over hers before she stops and listens
 PICK_UP = 2.5  # after a bare "mm", how long to leave the floor to them
+MOST_STRAIN = 2  # steps louder and slower she goes for someone who can't hear her
 MOST_PICK_UPS = 2  # in a row, so she never talks on alone
 OPENING_WAIT = 1.2  # seconds after joining before Maya picks the talk up herself
 # How they seem, and how fast to answer them. The cloned voice has no emotion setting, only pace.
@@ -69,7 +70,9 @@ words from a language not in my mix. If my mix is English, reply only in English
 use another language.
 
 If they didn't get what I said (what?, huh?, புரியல, can't hear), put my last line differently and
-simpler; never ask them to explain. If their words make no sense or sound like a TV or people
+simpler and shorter; never ask them to explain. Their lines are written down by a machine that mishears quiet speech: an
+odd word is often an everyday one that sounds like it, so say the line in your head, and if one ordinary question or
+remark clearly fits the sound and the talk, answer that. If their words still make no sense or sound like a TV or people
 nearby, don't guess: ask them to say it again, in three or four words. If they only say hello or ask whether I can hear,
 just answer that. Lines marked Heard may come from either of us.
 
@@ -93,6 +96,7 @@ JOINED = """
 I have already been talking with them on this call{ago}. Hello and how-are-you are done. The line just went quiet for
 a few seconds. So never greet, never ask how they are, and never act as if the call is starting: carry on. If they
 mention something from before that isn't shown, go along with it lightly; don't ask what they mean."""
+MISSED = "\n(They can't hear ME. I hear them fine. I tell them again what I last told them, in at most six plain words.)"
 OPENING = "(The line went quiet for a few seconds and is back. In 3 to 6 words, hand the talk back to them, like: ஆ சொல்லு, இப்ப கேக்குதா?)"
 HOW_ARE_YOU = re.compile(r"how are (?:you|things)|how have you been|எப்[டப]\S*\s+இருக்க|സുഖമാണോ|സുഖല്ലേ|എങ്ങനെ(?:യുണ്ട്| ഉണ്ട്| ഇരിക്ക)|"
                          r"कैसे (?:हो|हैं)|कैसी (?:हो|हैं)|ఎలా ఉన్నా|ಹೇಗಿದ್[ದಯ]|কেমন আছ|কেমন আছিস", re.I)
@@ -192,6 +196,22 @@ FILLERS = set("""ஆ ஆமா ஆமாம் ம் ம்ம் சரி ஓ
 ఆ ఊ హా సరే అవును ಆ ಹಾ ಹ್ಮ್ ಸರಿ ಹೌದು হ্যাঁ হুম আচ্ছা ঠিক আছে ok okay hmm mm mhm yeah ya yes haan oh ah""".split())
 
 
+# said when nothing, or not enough, came through
+HELLO = set("""hello hallo helo hey what huh pardon ஹலோ ஏ என்ன என்னது ஹலோ ഹലോ ഏ എന്ത് എന്താ हेलो हैलो हलो क्या హలో ఏంటి ఏమిటి ಹಲೋ ಏನು হ্যালো কী কি""".split())
+CANT_HEAR = re.compile(r"(?:can.?t|cannot|not|don.?t)\s+hear|not audible|speak up|louder|கே[டக]்?கல(?!ா)|கேட்கவில்ல|கேக்க மாட்ட|சத்தமா|കേൾക്കുന്നില്ല|"
+                       r"കേൾക്കാൻ വയ്യ|ഉറക്കെ|सुनाई नहीं|आवाज़? नहीं|ज़?ोर से|వినపడ|వినిపించ|ಕೇಳಿಸ್ತಿಲ್ಲ|ಕೇಳ್ತಿಲ್ಲ|শুনতে পা", re.I)
+
+
+def missed_it(text: str) -> bool:
+    """Whether they are telling us that they didn't hear: "ஆ?", "hello?", "I can't hear you"."""
+    words = [w.strip(".,!?…").lower() for w in text.split()]
+    words = [w for w in words if w]
+    if CANT_HEAR.search(text):
+        return True
+    return 0 < len(words) <= 2 and (all(w in ("hello", "hallo", "helo", "ஹலோ", "ഹലോ", "हेलो", "हैलो", "हलो", "హలో", "ಹಲೋ", "হ্যালো") for w in words)
+                                    or "?" in text and all(w in HELLO or w in FILLERS for w in words))
+
+
 def only_filler(text: str) -> bool:
     """A sound that means "go on". With a question mark it means "what?", which wants an answer."""
     words = [w.strip(".,!…").lower() for w in text.split()]
@@ -221,6 +241,8 @@ def as_chat(lines: list[str]) -> list[dict]:
             turns[-1]["content"] += "\n" + text
         else:
             turns.append({"role": role, "content": text})
+    if len(turns) > 1 and turns[-1]["role"] == "user" and missed_it(lines[-1].partition(": ")[2]):
+        turns[-1]["content"] += MISSED
     if not turns or turns[-1]["role"] == "assistant":
         turns.append({"role": "user", "content": "(Nothing from them yet. It is my turn to speak.)"})
     return turns
@@ -350,6 +372,12 @@ def set_person(msg: dict) -> None:
         open=[{k: text(c.get(k), 200) for k in ("id", "kind", "line", "about", "created")} for c in items("cards")[:5] if c.get("id")])
 
 
+ELDERS = re.compile(r"\b(?:father|grand\w*|uncle|aunt|in-law|boss|manager|client)\b", re.I)
+ELDER = """Always the respectful "you" and verb endings for them (நீங்க, നിങ്ങൾ, आप, మీరు, ನೀವು, আপনি), in every line, even though they use the
+close form to me. Never call them the way husband and wife call each other (என்னங்க, अजी).
+"""
+
+
 def build_context(profile: dict, lines: list[str]) -> str:
     who = person.get("relationship") or profile.get("relationship") or "not said"
     tone = tone_for(who)
@@ -361,6 +389,7 @@ def build_context(profile: dict, lines: list[str]) -> str:
             f"Who I'm talking to: {who}\n"
             f"My interests (use only if it fits): {profile.get('interests') or 'not said'}\n"
             + (f"How to talk to them: {tone}\n" if tone else "")
+            + (ELDER if ELDERS.search(who) else "")
             + f"How to speak: {speak_as(spoken.get('mix', ''))}\n"
             f"Examples of how I talk: {profile.get('style') or 'none given'}\n"
             + (f"How I answer, in this mix:\n{spoken['examples']}\n" if spoken.get("examples") else "") + "\n"
@@ -430,7 +459,8 @@ class Assistant:
         self.picks = 0  # times she picked the talk up by herself since they last said something
         self._playing_from, self._sent = 0.0, 0  # when this line started playing, and how much of it was sent
         self.on_cut = None  # told what was really said of a line that was cut off
-        self.rates: list[float] = []  # how fast they talk, in letters a second
+        self.strain = 0  # how often they couldn't hear her, up to [MOST_STRAIN]
+        self.rates: list[float] = []  # how fast they talk, in beats a second
 
     # ----- suggestions -----
     async def start(self):
@@ -474,8 +504,11 @@ class Assistant:
         if event["final"]:
             took = time.monotonic() - self.began - 0.2  # captions start about 0.2 s later than they end
             if took > 0.6 and len(event["text"].split()) >= 3:
-                self.rates.append(len(event["text"].replace(" ", "")) / took)
+                self.rates.append(delivery.syllables(event["text"]) / took)
             self.began = 0.0
+            if self.auto and missed_it(event["text"]) and any(l.startswith("You: ") for l in self.lines):
+                self.strain = min(MOST_STRAIN, self.strain + 1)
+                log.info("they missed that: louder and slower from here, step %d", self.strain)
             # with the owner's mic muted, every line is the other person's
             self.lines.append(f"{'Them' if self.auto else self.label}: {event['text']}")
             self.ended = time.monotonic()
@@ -716,22 +749,16 @@ class Assistant:
                 await self.publish({"type": "status", "text": "No cloned voice saved"})
             mine = rhythm.of(mix)
             for attempt in (1, 2) if voice else ():
-                tight = delivery.Tight(text, mine["pause"])
                 try:
                     # The websocket all but ignores pace and leaves long gaps between words; this route doesn't.
+                    pace = round(mine["pace"] * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates) * 0.94 ** self.strain, 2)
                     async with asyncio.timeout(15):
-                        made = await delivery.spoken(
-                            self.client, speakable(text), voice["voice_id"], voice_language(text, mix),
-                            round(mine["pace"] * FEELINGS.get(feeling, 1.0) * style.pace_for(self.rates), 2))
-                    # the voice comes back flatter than people talk, in every language
-                    melody = mine["melody"] + delivery.MOOD_MOVES.get(voice_clone.mood_of(feeling), 0)
-                    if audio := tight.feed(await asyncio.to_thread(delivery.phone, made, melody, mine["pitch"])):
+                        made = await delivery.spoken(self.client, speakable(text), voice["voice_id"], voice_language(text, mix), pace)
+                    if audio := await asyncio.to_thread(delivery.perform, made, text, {**mine, "pace": pace, "volume": max(mine["volume"], min(-11, mine["volume"] + 2 * self.strain))}, f"{mix} {voice['voice_id']}",
+                                                        delivery.MOOD_MOVES.get(voice_clone.mood_of(feeling), 0)):
                         log.info("first sound in %.2fs", time.monotonic() - started)
                         sent = True
                         out.put_nowait(audio)
-                    if rest := tight.end():
-                        sent = True
-                        out.put_nowait(rest)
                     break
                 except Exception as exc:
                     log.error("speak attempt %d failed: %s: %s", attempt, type(exc).__name__, str(exc)[:200])

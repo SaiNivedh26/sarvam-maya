@@ -19,7 +19,8 @@ LANGUAGES = set(MIXES.values())
 LIKE_ME = """
 - My own answers above are the only guide to my style. Use the same words, short forms and amount of English. Don't add
   slang, filler or pet words that aren't in them.
-- Spoken, never like a book, a news reader or a translation.
+- Spoken, never like a book, a news reader or a translation. Write each word worn down the way the mouth says it at
+  home, endings swallowed and sounds run together, even where a careful writer would spell it in full.
 - Call them "you" the way they call me: तू, तुम or आप, তুই or তুমি, നീ or നിങ്ങൾ, நீ or நீங்க. Never switch."""
 # until then, and in any mix nobody has shown her
 PLAIN = """

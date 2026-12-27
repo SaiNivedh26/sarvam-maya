@@ -1,4 +1,4 @@
-"""How Maya sounds: her tone, pitch, pauses, punctuation and speed, tuned by ear for each mix.
+"""How Maya sounds: her tone, pitch, pauses, punctuation, speed and volume, tuned by ear for each mix.
 
 The owner hears the same line two ways without knowing which is which, and picks one. The other way differs from how
 she talks now in a single thing. It takes over only when it clearly wins, so any language and any voice can be tuned
@@ -26,9 +26,11 @@ log = logging.getLogger("maya.rhythm")
 router = APIRouter(prefix="/rhythm")
 STORE = config.DATA_DIR / "rhythm.json"
 # melody: semitones between the low and high end of a line. People talking to friends move 8 to 11. pitch: semitones up or down
-START = {"melody": 10, "pitch": 0, "marks": "full", "pause": 440, "pace": 1.15}
+# volume: how loud she is on average, in dB. The voice comes back at about -21, quieter than people on a phone
+START = {"melody": 10, "pitch": 0, "marks": "full", "pause": 440, "pace": 1.15, "volume": -15}
 # the voice itself rarely stops for longer than 440 ms, so there is nothing above it to compare
-STEPS = {"melody": [6, 8, 10, 12], "pitch": [-2, -1, 0, 1, 2], "marks": ["light", "full"], "pause": [150, 300, 440], "pace": [0.95, 1.05, 1.15, 1.25]}
+STEPS = {"melody": [6, 8, 10, 12], "pitch": [-2, -1, 0, 1, 2], "marks": ["light", "full"], "pause": [150, 300, 440], "pace": [0.85, 0.95, 1.05, 1.15, 1.25]}
+VOLUMES = [-21, -18, -15, -12]  # not in the listening test, where louder always wins
 AT_ONCE = 3  # things compared in one test, or it gets too long
 PAIRS = 3  # lines for each thing tested
 CLEAR = 2  # how many more of them the other way must win
@@ -37,7 +39,8 @@ MARK = re.compile(r"[,.!?।]+(?=\s+\S)")
 SAID = {("melody", 1): "Her voice goes up and down more", ("melody", -1): "Her voice is steadier",
         ("pitch", 1): "Her voice is a little higher", ("pitch", -1): "Her voice is a little lower",
         ("marks", 1): "She pauses more often", ("marks", -1): "She pauses less often", ("pause", 1): "Her pauses are longer",
-        ("pause", -1): "Her pauses are shorter", ("pace", 1): "She talks a little faster", ("pace", -1): "She talks a little slower"}
+        ("pause", -1): "Her pauses are shorter", ("pace", 1): "She talks a little faster", ("pace", -1): "She talks a little slower",
+        ("volume", 1): "She is louder", ("volume", -1): "She is quieter"}
 
 FULL = """
 So punctuate the way I'd breathe: a comma after an opening word or a name, and between two thoughts; a full stop when
@@ -129,12 +132,10 @@ def wav(ulaw: bytes) -> bytes:
     return out.getvalue()
 
 
-def trimmed(made: bytes, text: str, mine: dict) -> bytes:
+def trimmed(made: bytes, text: str, mine: dict, who: str) -> bytes:
     """A line from [Voice.say] the way a call would play it with these settings."""
     import delivery
-    tight = delivery.Tight(text, mine["pause"])
-    raw = delivery.phone(made, mine["melody"], mine["pitch"])
-    return tight.feed(raw) + tight.end()
+    return delivery.perform(made, text, mine, who)
 
 
 class Voice:
@@ -145,6 +146,7 @@ class Voice:
         self.mix, self.saved = mix, voice_clone.saved(mix)
         if not self.saved:
             raise HTTPException(409, "Record your voice first, under My voice.")
+        self.who = f"{mix} {self.saved['voice_id']}"
         self.client, self.few = AsyncSarvamAI(api_subscription_key=config.SARVAM_API_KEY), asyncio.Semaphore(5)
 
     async def say(self, text: str, pace: float) -> bytes:
@@ -160,7 +162,7 @@ async def pair(voice: Voice, mine: dict, what: str, other, line: str) -> dict | 
     pace = mine["pace"]
     if what in ("pause", "melody", "pitch"):  # one reading, so nothing else differs
         raw = await voice.say(line, pace)
-        now, new = await asyncio.gather(*(asyncio.to_thread(trimmed, raw, line, m) for m in (mine, {**mine, what: other})))
+        now, new = await asyncio.gather(*(asyncio.to_thread(trimmed, raw, line, m, voice.who) for m in (mine, {**mine, what: other})))
         if what == "pause" and abs(len(now) - len(new)) < 800:  # a tenth of a second
             return None
     else:
@@ -168,14 +170,14 @@ async def pair(voice: Voice, mine: dict, what: str, other, line: str) -> dict | 
         if what == "marks" and text == line:
             return None
         now, new = await asyncio.gather(voice.say(line, pace), voice.say(text, other if what == "pace" else pace))
-        now, new = trimmed(now, line, mine), trimmed(new, text, mine)
+        now, new = trimmed(now, line, mine, voice.who), trimmed(new, text, {**mine, what: other}, voice.who)
         if what == "pace":  # no two takes are alike, so make sure the faster one is faster
             for left in (2, 1, 0):
                 if (len(new) / max(1, len(now)) - 1) * (other - pace) < 0 and abs(len(new) / len(now) - 1) > 0.04:
                     break
                 if not left:
                     return None
-                new = trimmed(await voice.say(line, other), line, mine)
+                new = trimmed(await voice.say(line, other), line, {**mine, what: other}, voice.who)
     return {"what": what, "line": line, "now": wav(now), "new": wav(new)} if now and new else None
 
 
@@ -183,7 +185,7 @@ async def pair(voice: Voice, mine: dict, what: str, other, line: str) -> dict | 
 def status(mix: str):
     import voice_clone
     mine, voice = of(mix), voice_clone.saved(mix)
-    return {"melody": mine["melody"], "pitch": mine["pitch"], "tests": mine["tests"], "shown": len(mine["shown"]), "settled": not any(rival(mine, w) for w in STEPS),
+    return {"melody": mine["melody"], "pitch": mine["pitch"], "pace": mine["pace"], "volume": mine["volume"], "tests": mine["tests"], "shown": len(mine["shown"]), "settled": not any(rival(mine, w) for w in STEPS),
             "stale": bool(mine["tests"] and voice and voice["take"] != mine["take"])}
 
 
@@ -257,19 +259,22 @@ async def result(id: str = Form(...), votes: str = Form(...)):
 heard: dict[tuple, bytes] = {}  # the last sample lines, so moving a control plays the same reading at once
 
 
-def steps(melody: int, pitch: int) -> dict:
-    if melody not in STEPS["melody"] or pitch not in STEPS["pitch"]:
+def steps(mine: dict, **asked) -> dict:
+    """The settings asked for, checked. What wasn't sent stays as it is."""
+    asked = {k: v for k, v in asked.items() if v is not None and v != mine[k]}
+    if any(v not in {**STEPS, "volume": VOLUMES}[k] for k, v in asked.items()):
         raise HTTPException(400, "Bad setting")
-    return {"melody": melody, "pitch": pitch}
+    return {k: mine[k] for k in ("melody", "pitch", "pace", "volume")} | asked
 
 
 @router.post("/hear")
-async def hear(mix: str = Form(...), melody: int = Form(...), pitch: int = Form(...)):
-    """Sample lines in this mix's language with this tone, before it is kept."""
+async def hear(mix: str = Form(...), melody: int = Form(None), pitch: int = Form(None), pace: float = Form(None), volume: int = Form(None)):
+    """Sample lines in this mix's language with these settings, before it is kept."""
     import assistant
     import delivery
-    mix, tone = mix[:80], steps(melody, pitch)
-    mine, voice = {**of(mix), **tone}, Voice(mix)
+    mix = mix[:80]
+    mine = of(mix)
+    mine, voice = {**mine, **steps(mine, melody=melody, pitch=pitch, pace=pace, volume=volume)}, Voice(mix)
     lines = delivery.LINES[assistant.MIX_CODES.get(casual.language(mix), "en-IN")]
     text = f"{lines[0]} {lines[3]}"
     key = (voice.saved["voice_id"], text, mine["pace"])
@@ -278,18 +283,18 @@ async def hear(mix: str = Form(...), melody: int = Form(...), pitch: int = Form(
             heard[key] = await voice.say(text, mine["pace"])
             for old in list(heard)[:-6]:
                 del heard[old]
-        return Response(wav(await asyncio.to_thread(trimmed, heard[key], text, mine)), media_type="audio/wav")
+        return Response(wav(await asyncio.to_thread(trimmed, heard[key], text, mine, voice.who)), media_type="audio/wav")
     except Exception as exc:
         log.error("tone sample failed: %s", type(exc).__name__)
         raise HTTPException(502, "Couldn't play that. Try again.")
 
 
 @router.post("/tone")
-async def tone(mix: str = Form(...), melody: int = Form(...), pitch: int = Form(...)):
-    """The owner's own choice of tone for a mix, from the next line she speaks."""
+async def tone(mix: str = Form(...), melody: int = Form(None), pitch: int = Form(None), pace: float = Form(None), volume: int = Form(None)):
+    """The owner's own choice of tone, speed and volume for a mix, from the next line she speaks."""
     import delivery
     mix, now = mix[:80], of(mix[:80])
-    new = steps(melody, pitch)
+    new = steps(now, melody=melody, pitch=pitch, pace=pace, volume=volume)
     changed = [SAID[w, 1 if new[w] > now[w] else -1] for w in new if new[w] != now[w]]
     keep(mix, **new, lost=[x for x in now["lost"] if x[0] not in new or new[x[0]] == now[x[0]]])
     for text in changed:
@@ -306,7 +311,9 @@ async def say(mix: str = Form(...), text: str = Form(...)):
     """A line with the owner's own pauses, to hear before keeping it."""
     mine, text = of(mix[:80]), text.strip()[:200]
     try:
-        return Response(wav(trimmed(await Voice(mix[:80]).say(text, mine["pace"]), text, mine)), media_type="audio/wav")
+        voice = Voice(mix[:80])
+        made = await voice.say(text, mine["pace"])
+        return Response(wav(await asyncio.to_thread(trimmed, made, text, mine, voice.who)), media_type="audio/wav")
     except HTTPException:
         raise
     except Exception as exc:

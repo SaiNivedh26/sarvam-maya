@@ -41,7 +41,7 @@ class ListenActivity : Activity() {
             fitsSystemWindows = true
             setBackgroundColor(CREAM)
             addView(column().apply {
-                addView(titled(R.drawable.scene_voice, DAY_SKY, label(if (tone) "Tone and pitch" else "Listening test", 28f, DUSK, 700, wide = true)))
+                addView(titled(R.drawable.scene_voice, DAY_SKY, label(if (tone) "Her voice" else "Listening test", 28f, DUSK, 700, wide = true)))
                 addView(content)
             })
         })
@@ -70,7 +70,7 @@ class ListenActivity : Activity() {
             val result = runCatching { JSONObject(String(Server.fetch(request))) }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                result.fold({ showTone(it.getInt("melody"), it.getInt("pitch")) }) {
+                result.fold(::showTone) {
                     page(status to 0, pill("Try again", BLUE, WHITE) { loadTone() } to 14)
                     status.text = "Can’t reach Maya’s server."
                 }
@@ -79,30 +79,32 @@ class ListenActivity : Activity() {
     }
 
     /** Each choice plays at once, and nothing changes on calls until it is kept. */
-    private fun showTone(wasMelody: Int, wasPitch: Int) {
-        var melody = wasMelody
-        var pitch = wasPitch
+    private fun showTone(now: JSONObject) {
+        val was = mapOf("pace" to Math.round(now.getDouble("pace") * 100).toInt(), "volume" to now.getInt("volume"),
+            "melody" to now.getInt("melody"), "pitch" to now.getInt("pitch"))
+        val mine = was.toMutableMap()
+        fun fields() = mine.map { (k, v) -> k to if (k == "pace") "${v / 100.0}" else "$v" }.toTypedArray()
         var asked = 0
         lateinit var keep: Button
         fun hear() {
-            keep.enable(melody != wasMelody || pitch != wasPitch)
+            keep.enable(mine != was)
             quiet()
             status.text = "Getting it ready…"
             val turn = ++asked
-            ask("/rhythm/hear", "melody" to "$melody", "pitch" to "$pitch") {
+            ask("/rhythm/hear", *fields()) {
                 if (turn == asked) { status.text = ""; play(it) } // only the last one tapped
             }
         }
-        fun choices(names: List<Pair<Int, String>>, now: () -> Int, pick: (Int) -> Unit) = Flow(this).apply {
+        fun choices(what: String, vararg names: Pair<Int, String>) = Flow(this).apply {
             val chips = mutableListOf<Button>()
             fun look() = chips.forEachIndexed { i, chip ->
-                val on = names[i].first == now()
+                val on = names[i].first == mine[what]
                 chip.background = rounded(if (on) BLUE else WHITE, dp(14).toFloat())
                 chip.setTextColor(if (on) WHITE else INK)
                 chip.contentDescription = names[i].second + if (on) ", chosen" else ""
             }
             names.forEach { (value, name) ->
-                chips += pill(name, WHITE, INK) { pick(value); look(); hear() }.apply {
+                chips += pill(name, WHITE, INK) { mine[what] = value; look(); hear() }.apply {
                     minWidth = 0
                     minimumWidth = 0
                     setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -113,19 +115,21 @@ class ListenActivity : Activity() {
         }
         keep = pill("Use this from the next call", BLUE, WHITE) {
             keep.enable(false)
-            ask("/rhythm/tone", "melody" to "$melody", "pitch" to "$pitch", failed = { keep.enable(true) }) {
+            ask("/rhythm/tone", *fields(), failed = { keep.enable(true) }) {
                 setResult(RESULT_OK)
                 finish()
             }
         }
         page(label("How she sounds in $mix", 30f, INK, 700, wide = true) to 0,
             label("Tap a choice to hear it in your voice.", 17f, INK, 400) to 6,
+            label("Speed", 21f, INK, 700) to 22,
+            choices("pace", 85 to "Slow", 95 to "Relaxed", 105 to "Medium", 115 to "Quick", 125 to "Fast") to 8,
+            label("Volume", 21f, INK, 700) to 22,
+            choices("volume", -21 to "Quiet", -18 to "Normal", -15 to "Loud", -12 to "Extra loud") to 8,
             label("Ups and downs", 21f, INK, 700) to 22,
-            label("How much her voice rises and falls", 16f, GREY, 400) to 0,
-            choices(listOf(6 to "Steady", 8 to "Gentle", 10 to "Natural", 12 to "Lively"), { melody }) { melody = it } to 10,
-            label("Pitch", 21f, INK, 700) to 24,
-            label("Lower or higher than your recording", 16f, GREY, 400) to 0,
-            choices(listOf(-2 to "Low", -1 to "A bit low", 0 to "As recorded", 1 to "A bit high", 2 to "High"), { pitch }) { pitch = it } to 10,
+            choices("melody", 6 to "Steady", 8 to "Gentle", 10 to "Natural", 12 to "Lively") to 8,
+            label("Pitch", 21f, INK, 700) to 22,
+            choices("pitch", -2 to "Low", -1 to "A bit low", 0 to "As recorded", 1 to "A bit high", 2 to "High") to 8,
             pill("Hear it", WHITE, BLUE, R.drawable.ic_play) { hear() } to 26, keep to 8, status to 10)
         keep.enable(false)
     }

@@ -502,3 +502,16 @@ def test_amma_is_not_said_in_every_line(monkeypatch):
     assert ease("അമ്മയ്ക്ക് സുഖമാണോ?", before) == "അമ്മയ്ക്ക് സുഖമാണോ?" and ease("അമ്മേ?", before) == "അമ്മേ?"
     monkeypatch.setattr(assistant, "person", {"relationship": "Grandparent", "name": "Ammuma"})
     assert ease("അമ്മുമ്മ കഴിച്ചോ?", ["You: അതെ അമ്മുമ്മ."]) == "കഴിച്ചോ?" and ease("Amma എവിടെ?", before) == "Amma എവിടെ?"
+
+
+def test_someone_who_cannot_hear_gets_her_louder_and_slower():
+    import assistant
+    assert all(assistant.missed_it(t) for t in ("ஆ?", "Hello", "ഏ?", "Hello hello?", "கேக்கல", "सुनाई नहीं दे रहा", "I can't hear you"))
+    assert not any(assistant.missed_it(t) for t in ("ஆ", "சாப்பிட்டியா?", "ആ, അതെ.", "என்ன பண்ற?", "Okay", "Hello, how was work today"))
+
+
+def test_elders_get_the_respectful_you(monkeypatch):
+    import assistant
+    for who, wanted in (("Grandparent", True), ("Father", True), ("Friend", False), ("Sibling", False)):
+        monkeypatch.setattr(assistant, "person", {"relationship": who, "name": "A"})
+        assert (assistant.ELDER in assistant.build_context({}, [])) == wanted
