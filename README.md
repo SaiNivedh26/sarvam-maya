@@ -212,7 +212,7 @@ Pair once. When the tunnel address changes, the app finds the new one by itself.
 Publish a new version to every paired phone (`GRADLE` is the path to Gradle if it isn't on `PATH`):
 
 ```powershell
-.venv\Scripts\python.exe server\publish_app.py 0.5 "What is new"
+.venv\Scripts\python.exe server\publish_app.py 0.6 "What is new"
 ```
 
 ## Use

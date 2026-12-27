@@ -270,8 +270,10 @@ async def app_socket(ws: WebSocket):
             elif msg.get("type") == "cancel" and not maya:
                 await cancel_pending()
             elif msg.get("type") == "join" and not maya:
-                await cancel_pending()  # never two calls ringing the owner
                 try:
+                    if pending_call and await asyncio.to_thread(merged.is_answered, pending_call):
+                        continue  # the phone picked up while it was asking again
+                    await cancel_pending()  # never two calls ringing the owner
                     pending_call = await asyncio.to_thread(merged.place_call)
                 except Exception as exc:
                     log.error("join failed: %s: %s", type(exc).__name__, str(exc)[:200])

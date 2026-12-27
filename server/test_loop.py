@@ -3,6 +3,7 @@ import asyncio
 import base64
 import io
 import json
+import time
 import os
 import wave
 
@@ -343,6 +344,30 @@ def test_only_lines_in_the_mixs_own_script_are_compared():
     assert rhythm.fit("ఇంకా లేదు, నువ్వు తిన్నావా bro?", "Tenglish") and rhythm.fit("Nothing much, how are you?", "English")
     assert not rhythm.fit("Nenu kuda miss chestunnanu, chala rojulu.", "Tenglish")
     assert not rhythm.fit("Sorry, நான் call చేయలేదు ఇప్పుడు.", "Tenglish") and not rhythm.fit("ఇంకా లేదు నువ్వు తిన్నావా?", "Tenglish")
+
+
+def test_asking_again_never_takes_back_a_call_that_was_answered(monkeypatch):
+    import config
+    import main
+    import merged
+    from fastapi.testclient import TestClient
+    placed, cancelled, answered = [], [], []
+    monkeypatch.setattr(merged, "place_call", lambda: placed.append(1) or f"CA{len(placed)}")
+    monkeypatch.setattr(merged, "cancel_call", cancelled.append)
+    monkeypatch.setattr(merged, "is_answered", lambda sid: sid in answered)
+    monkeypatch.setattr(main, "pending_call", None)
+    with TestClient(main.app).websocket_connect("/app", headers={"Authorization": f"Bearer {config.pairing_token()}"}) as ws:
+        for n in range(3):
+            if n == 2:
+                answered.append("CA2")
+            ws.send_json({"type": "join"})
+        ws.send_json({"type": "speak"})
+        for _ in range(100):
+            if len(placed) == 2 and cancelled:
+                break
+            time.sleep(0.02)
+        time.sleep(0.2)
+    assert len(placed) == 2 and cancelled == ["CA1"]
 
 
 def test_the_listening_test_needs_the_apps_key():

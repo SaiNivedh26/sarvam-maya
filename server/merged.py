@@ -20,6 +20,11 @@ def place_call() -> str:
         url=f"{config.public_url()}/voice/merge", method="POST", time_limit=540).sid
 
 
+def is_answered(sid: str) -> bool:
+    """Whether the owner's phone has picked this call up, so it must not be taken back."""
+    return Client(config.TWILIO_SID, config.TWILIO_TOKEN).calls(sid).fetch().status == "in-progress"
+
+
 def cancel_call(sid: str) -> None:
     """Stop a call to the owner that is no longer wanted."""
     Client(config.TWILIO_SID, config.TWILIO_TOKEN).calls(sid).update(status="completed")

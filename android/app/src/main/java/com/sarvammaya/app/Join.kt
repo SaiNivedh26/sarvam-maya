@@ -7,9 +7,10 @@ import android.util.Log
 
 /**
  * A call asked for while the first is still ringing out is often lost, and one asked for on an answered line rings
- * within about 4 s. So once the other person is there, a call that should have rung by now is asked for again.
+ * within 4 to 8 s. So once the other person is there, a call that should have rung by now is asked for again. Asking
+ * takes back the call before it, so asking too early takes back one that is just about to ring.
  */
-private const val RINGS_MS = 6_000L
+private const val RINGS_MS = 10_000L
 private const val MOST_ASKS = 4
 
 /**
@@ -177,6 +178,15 @@ object Join {
         trace("call removed")
         main.removeCallbacks(settle)
         val left = Calls.all()
+        if (step == Step.CONNECTING && !left.all(Calls::isMaya) && left.filter(Calls::isMaya).all { Calls.stateOf(it) == Call.STATE_RINGING }) {
+            // her call was taken back just as we answered it. Another is on its way, or will be asked for
+            main.removeCallbacks(pressKey)
+            Calls.friend()?.let { if (Calls.stateOf(it) == Call.STATE_HOLDING) it.unhold() }
+            set(Step.CALLING, "Maya is joining…")
+            main.removeCallbacks(timeout)
+            main.postDelayed(timeout, 40_000)
+            consider()
+        }
         if (step == Step.CALLING && left.all { Calls.isMaya(it) }) {
             // the other person never came on the line
             cancelledAt = System.currentTimeMillis()
