@@ -4,16 +4,21 @@ import base64
 import logging
 import secrets
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from sarvamai import SarvamAI
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Gather, VoiceResponse
 
 import assistant
+import cloud
 import config
+import loop
 import merged
 import notes
+import record
+import rhythm
 import sarvam_stt
+import style
 import voice_clone
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -21,6 +26,7 @@ log = logging.getLogger("maya")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(voice_clone.router)
 app.include_router(notes.router)
+app.include_router(rhythm.router, dependencies=[Depends(voice_clone.require_app)])
 
 PROMPTS = {
     "outbound": "This is Sarvam Maya. This call is transcribed by A I, and some lines may be spoken "
@@ -35,6 +41,14 @@ history: list[dict] = []  # current call's finished lines, memory only
 stream_tokens: dict[str, str] = {}  # one-time token -> call mode
 live: assistant.Assistant | None = None  # the call AI can speak into
 maya: merged.MergedCall | None = None  # Maya merged into a SIM call
+after: set[asyncio.Task] = set()  # work that goes on once a call is over
+
+
+def later(work) -> None:
+    """Run something nobody waits for. Kept in [after], or Python may drop it half done."""
+    task = asyncio.create_task(work)
+    after.add(task)
+    task.add_done_callback(after.discard)
 
 
 async def publish(event: dict) -> None:
@@ -161,6 +175,7 @@ async def media(ws: WebSocket):
                     return
                 if mode == "merge":  # listen to nothing until the app reports the merge
                     merge = maya = merged.MergedCall(ws, msg["start"]["streamSid"], publish)
+                    merge.prepare()
                     await merge.state("ready")
                     continue
                 if mode == "incoming":
@@ -176,7 +191,7 @@ async def media(ws: WebSocket):
 
                 for track, speaker in speakers.items():
                     queues[track] = asyncio.Queue()
-                    tasks.append(asyncio.create_task(sarvam_stt.transcribe(speaker, queues[track], sink)))
+                    tasks.append(asyncio.create_task(sarvam_stt.transcribe(speaker, queues[track], sink, assistant.load_profile().get("mix", ""))))
                 await publish({"type": "status", "text": "Transcribing"})
                 if helper:
                     tasks.append(asyncio.create_task(helper.start()))
@@ -200,6 +215,8 @@ async def media(ws: WebSocket):
             maya = None
             assistant.person.clear()
             await merge.close()
+            if merge.record:
+                later(record.finish(merge.record, publish))
         if helper:
             live = None
             await helper.close()
@@ -230,6 +247,8 @@ async def app_socket(ws: WebSocket):
         await ws.close(1008)
         return
     await ws.accept()
+    if cloud.ready() and config.CLOUD_APP_KEY:  # the paired phone reads the private store directly
+        await ws.send_json({"type": "cloud", "url": config.CLOUD_URL, "key": config.CLOUD_APP_KEY})
     for event in history:
         await ws.send_json(event)
     current = maya.helper if maya else live
@@ -243,19 +262,24 @@ async def app_socket(ws: WebSocket):
                 assistant.save_profile(str(msg.get("relationship", "")), str(msg.get("interests", "")),
                                        str(msg.get("style", "")), str(msg.get("mix", "")),
                                        str(msg.get("examples", "")))
+                later(style.learn(str(msg.get("mix", ""))[:80], str(msg.get("examples", ""))[:assistant.MOST_EXAMPLES]))
             elif msg.get("type") == "person":
                 assistant.set_person(msg)
+            elif msg.get("type") == "learn" and cloud.ready():  # the owner corrected something
+                later(loop.learn())
             elif msg.get("type") == "cancel" and not maya:
                 await cancel_pending()
             elif msg.get("type") == "join" and not maya:
-                await cancel_pending()  # never two calls ringing the owner
                 try:
+                    if pending_call and await asyncio.to_thread(merged.is_answered, pending_call):
+                        continue  # the phone picked up while it was asking again
+                    await cancel_pending()  # never two calls ringing the owner
                     pending_call = await asyncio.to_thread(merged.place_call)
                 except Exception as exc:
                     log.error("join failed: %s: %s", type(exc).__name__, str(exc)[:200])
                     await publish({"type": "maya", "state": "failed"})
             elif msg.get("type") == "merged" and maya:
-                await maya.start()
+                await maya.start(int(msg.get("talked") or 0))
             elif msg.get("type") in ("auto", "speak", "stop"):
                 helper = maya.helper if maya else live
                 if not helper:

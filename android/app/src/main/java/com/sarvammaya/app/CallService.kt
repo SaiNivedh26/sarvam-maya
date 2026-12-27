@@ -49,7 +49,7 @@ class CallService : InCallService() {
         val now = System.currentTimeMillis()
         val muted = People.find(this, number)?.muted == true
         if (!muted) People.finishCall(this, number, now)
-        if (!muted) startActivity(NoteActivity.afterCall(this, number, ((now - answeredAt) / 60_000).toInt(), now))
+        if (!muted) startActivity(ReceiptActivity.print(this, number, ((now - answeredAt) / 1000).toInt(), now, if (Join.joined) Join.callId else ""))
     }
 
     override fun onCreate() {
@@ -76,6 +76,7 @@ class CallService : InCallService() {
             Suggestions.clear()
             People.ticked.clear()
             talkingTo = null
+            Join.newCall()
             if (Calls.stateOf(call) == Call.STATE_RINGING) notifyIncoming() else notifyOngoing()
             startActivity(screen().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }

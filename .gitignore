@@ -26,3 +26,7 @@ backup/
 voice-samples/
 *.wav
 *.log
+
+# Cloudflare
+node_modules/
+.wrangler/

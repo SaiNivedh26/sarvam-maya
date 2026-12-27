@@ -100,7 +100,7 @@ class PeopleActivity : Activity() {
             People.save(this, f.copy(mix = if (it == 0) "" else mixes[it]))
         }
 
-        content.addView(label("Things to say", 22f, INK, 700, wide = true), box(top = 28))
+        content.addView(label("For next time", 22f, INK, 700, wide = true), box(top = 28))
         if (f.cards.isEmpty()) content.addView(label("Nothing yet.", 17f, GREY, 400), box(top = 6))
         f.cards.forEach { card ->
             content.addView(removable(label(cardText(card), 18f, INK, 400), "Delete this card?") {

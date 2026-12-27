@@ -5,8 +5,13 @@ import android.os.Looper
 import android.telecom.Call
 import android.util.Log
 
-/** The call to Maya takes about 30 s to reach the phone; past this it is asked for once more. */
-private const val SLOW_MS = 35_000L
+/**
+ * A call asked for while the first is still ringing out is often lost, and one asked for on an answered line rings
+ * within 4 to 8 s. So once the other person is there, a call that should have rung by now is asked for again. Asking
+ * takes back the call before it, so asking too early takes back one that is just about to ring.
+ */
+private const val RINGS_MS = 10_000L
+private const val MOST_ASKS = 4
 
 /**
  * Brings Maya into every call by herself: she is asked for as soon as we dial (or answer), rings us,
@@ -28,9 +33,24 @@ object Join {
     private var presses = 0
     private var reportedMerged = false
 
+    /** Names this call on the server, so its receipt can be told from an older one. */
+    var callId = java.util.UUID.randomUUID().toString()
+        private set
+
+    /** Maya was really on this call, so a receipt is coming. */
+    var joined = false
+        private set
+
+    fun newCall() {
+        callId = java.util.UUID.randomUUID().toString()
+        joined = false
+    }
+
     private var tried = false // once for each call, so a Maya who left is not called straight back
     private var askedAt = 0L
-    private var askedAgain = false
+    private var asks = 0
+    private var askedOn = 0 // the connection it went out on
+    private var talkedFrom = 0L // when the other person answered
     private var cancelledAt = 0L
 
     private val timeout = Runnable {
@@ -40,16 +60,31 @@ object Join {
         }
     }
 
-    // a network may refuse a second call while the first is still ringing out
     private val askAgain = Runnable {
         if (step != Step.CALLING || Calls.maya() != null) return@Runnable
-        askedAgain = true
+        ask()
+        consider()
+    }
+
+    private fun ask() {
+        asks++
+        askedOn = Server.session
+        askedAt = System.currentTimeMillis()
+        trace("asking for Maya, time $asks")
         Server.send("join")
         main.removeCallbacks(timeout)
-        main.postDelayed(timeout, 45_000)
+        main.postDelayed(timeout, 75_000)
     }
 
     private val retry = Runnable { consider() }
+
+    /** A request sent on a connection that has died since never got there, so send it again on the new one. */
+    fun onConnected() {
+        if (step == Step.CALLING && askedOn != Server.session && Calls.maya() == null) {
+            main.removeCallbacks(askAgain)
+            ask()
+        }
+    }
 
     // A Twilio trial plays a message until a key is pressed, so press one until Maya is through.
     private val pressKey = object : Runnable {
@@ -71,12 +106,12 @@ object Join {
             if (step != Step.MERGING) return
             trace("waiting for merge")
             if (Calls.all().any { Calls.isConference(it) || it.parent != null }) {
-                if (!reportedMerged) Server.send("merged")
+                if (!reportedMerged) Server.send("merged", "talked" to (System.currentTimeMillis() - talkedFrom) / 1000)
                 reportedMerged = true
                 set(Step.MERGING, "Merged. Maya is starting…")
-            } else if (++mergeChecks < 30) {
-                if (mergeChecks % 6 == 0) tryMerge() // the network sometimes drops a request
-                main.postDelayed(this, 1000)
+            } else if (++mergeChecks < 120) {
+                if (mergeChecks % 12 == 0) tryMerge() // the network sometimes drops a request
+                main.postDelayed(this, 250)
             } else {
                 reset("The calls did not merge")
             }
@@ -110,6 +145,7 @@ object Join {
         val friend = Calls.all().singleOrNull { !Calls.isMaya(it) && !Calls.isConference(it) && it.parent == null }
         val state = friend?.let(Calls::stateOf)
         val maya = Calls.maya()
+        if (state == Call.STATE_ACTIVE && talkedFrom == 0L) talkedFrom = System.currentTimeMillis()
         val ringing = maya != null && Calls.stateOf(maya) == Call.STATE_RINGING
 
         // asked for, then not needed: don't let her ring on by herself
@@ -127,12 +163,10 @@ object Join {
                 return
             }
             tried = true
-            askedAgain = false
-            askedAt = System.currentTimeMillis()
+            asks = 0
             set(Step.CALLING, "Maya is joining…")
             CallService.instance?.let(Server::sendPerson)
-            Server.send("join")
-            main.postDelayed(timeout, 75_000)
+            ask()
         }
         if (step != Step.CALLING || state != Call.STATE_ACTIVE) return
         if (ringing) {
@@ -144,8 +178,9 @@ object Join {
             reportedMerged = false
             set(Step.CONNECTING, "Connecting Maya… the other person is on hold")
             main.postDelayed(pressKey, 300)
-        } else if (maya == null && !askedAgain && !main.hasCallbacks(askAgain)) {
-            main.postDelayed(askAgain, maxOf(5_000, askedAt + SLOW_MS - System.currentTimeMillis()))
+        } else if (maya == null && asks < MOST_ASKS && !main.hasCallbacks(askAgain)) {
+            // a second and a half in case the first call is only now getting through
+            main.postDelayed(askAgain, maxOf(1_500, askedAt + RINGS_MS - System.currentTimeMillis()))
         }
     }
 
@@ -153,6 +188,15 @@ object Join {
         trace("call removed")
         main.removeCallbacks(settle)
         val left = Calls.all()
+        if (step == Step.CONNECTING && !left.all(Calls::isMaya) && left.filter(Calls::isMaya).all { Calls.stateOf(it) == Call.STATE_RINGING }) {
+            // her call was taken back just as we answered it. Another is on its way, or will be asked for
+            main.removeCallbacks(pressKey)
+            Calls.friend()?.let { if (Calls.stateOf(it) == Call.STATE_HOLDING) it.unhold() }
+            set(Step.CALLING, "Maya is joining…")
+            main.removeCallbacks(timeout)
+            main.postDelayed(timeout, 40_000)
+            consider()
+        }
         if (step == Step.CALLING && left.all { Calls.isMaya(it) }) {
             // the other person never came on the line
             cancelledAt = System.currentTimeMillis()
@@ -163,6 +207,7 @@ object Join {
         if (left.isEmpty()) {
             reset("")
             tried = false
+            talkedFrom = 0L
         } else {
             main.postDelayed(settle, 3000)
         }
@@ -177,6 +222,7 @@ object Join {
             }
             "on" -> {
                 step = Step.ON
+                joined = true
                 setAuto(true)
             }
             "failed" -> reset("Could not call Maya")
@@ -188,7 +234,7 @@ object Join {
         tryMerge()
         mergeChecks = 0
         main.removeCallbacks(watchMerge)
-        main.postDelayed(watchMerge, 1000)
+        main.postDelayed(watchMerge, 250)
     }
 
     private fun tryMerge() {

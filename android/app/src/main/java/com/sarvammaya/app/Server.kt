@@ -3,11 +3,13 @@ package com.sarvammaya.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -47,6 +49,8 @@ object Suggestions {
     }
 }
 
+private const val BEAT_MS = 5_000L
+
 /** The WebSocket to our own server, which holds all the keys. */
 object Server {
     var status = "Not connected"
@@ -83,11 +87,41 @@ object Server {
         editor.apply()
         socket?.cancel()
         socket = null
+        connected = false
         status = "Not connected"
         connect(context)
     }
 
-    val connected get() = status != "Not connected" && status != "Connecting…" && socket != null
+    /** The server has answered on this connection. */
+    var connected = false
+        private set
+
+    /** Counts connections, so whoever sent something can tell that it went out on one that is gone. */
+    var session = 0
+        private set
+
+    // Phones freeze apps in the background. The connection dies meanwhile, but nothing here hears of it, so a gap
+    // between two beats means it can't be trusted any more.
+    private var beatAt = 0L
+    private val beat = object : Runnable {
+        override fun run() {
+            val app = beating ?: return
+            if (wasFrozen()) renew(app)
+            beatAt = SystemClock.elapsedRealtime()
+            main.postDelayed(this, BEAT_MS)
+        }
+    }
+    private var beating: Context? = null
+
+    private fun wasFrozen() = beatAt > 0 && SystemClock.elapsedRealtime() - beatAt > BEAT_MS * 3
+
+    private fun renew(app: Context) {
+        beatAt = SystemClock.elapsedRealtime()
+        socket?.cancel()
+        socket = null
+        connected = false
+        connect(app)
+    }
 
     fun send(type: String, vararg fields: Pair<String, Any>) {
         val message = JSONObject().put("type", type)
@@ -105,11 +139,7 @@ object Server {
 
     fun profile(context: Context, key: String): String = prefs(context).getString(key, "") ?: ""
 
-    fun saveProfile(context: Context, relationship: String, interests: String, style: String) {
-        prefs(context).edit().putString("relationship", relationship).putString("interests", interests)
-            .putString("style", style).apply()
-        sendProfile(context)
-    }
+    fun saveProfile(context: Context, key: String, value: String) = prefs(context).edit().putString(key, value).apply()
 
     /** The owner's usual mix, or one of their own in words. */
     fun saveMix(context: Context, mix: String) {
@@ -120,7 +150,8 @@ object Server {
     /** What the owner said they would answer, for each situation, in this mix. */
     fun examples(context: Context, mix: String): List<String> {
         val saved = profile(context, "examples_$mix")
-        return if (saved.isEmpty()) List(SITUATIONS.size) { "" } else saved.split("\n")
+        val given = if (saved.isEmpty()) emptyList() else saved.split("\n")
+        return List(SITUATIONS.size) { given.getOrElse(it) { "" } } // more moments were added later
     }
 
     fun saveExamples(context: Context, mix: String, answers: List<String>) {
@@ -128,15 +159,21 @@ object Server {
         sendProfile(context)
     }
 
-    private fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
+    /** One answer, here and in the private store. */
+    fun saveAnswers(context: Context, mix: String, answers: List<String>) {
+        saveExamples(context, mix, answers)
+        if (!Cloud.ready(context)) return
+        val all = JSONArray(SITUATIONS.zip(answers).map { (moment, text) -> JSONObject().put("moment", moment).put("text", text) })
+        val request = Cloud.request(context, "/answers").put(Cloud.body(JSONObject().put("mix", mix).put("answers", all))).build()
+        kotlin.concurrent.thread { runCatching { fetch(request) } }
+    }
+
+    fun exampleText(context: Context, mix: String) = SITUATIONS.zip(examples(context, mix))
         .filter { it.second.isNotBlank() }.joinToString("\n") { "${it.first}: ${it.second}" }
 
     private fun sendProfile(context: Context) {
         socket?.send(
             JSONObject().put("type", "profile")
-                .put("relationship", profile(context, "relationship"))
-                .put("interests", profile(context, "interests"))
-                .put("style", profile(context, "style"))
                 .put("mix", profile(context, "mix"))
                 .put("examples", exampleText(context, profile(context, "mix"))).toString()
         )
@@ -144,17 +181,24 @@ object Server {
 
     /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
     fun sendPerson(context: Context) {
-        val friend = People.find(context, CallService.instance?.talkingTo) ?: Friend("")
+        val number = CallService.instance?.talkingTo.orEmpty()
+        val friend = People.find(context, number) ?: Friend("", PhoneBook.nameOf(context, number).orEmpty())
         val mix = friend.mix.ifEmpty { profile(context, "mix") }
         socket?.send(
-            JSONObject().put("type", "person").put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
+            JSONObject().put("type", "person").put("call", Join.callId).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship)
                 .put("memories", writeMemories(friend.memories.takeLast(6)))
-                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked })).toString()
+                .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked && it.kind != "do" })).toString()
         )
     }
 
     fun connect(context: Context) {
         val app = context.applicationContext
+        if (beating == null) {
+            beating = app
+            beat.run()
+        } else if (wasFrozen()) {
+            return renew(app)
+        }
         val url = url(app)
         if (socket != null || url.isEmpty()) return
         val request = try {
@@ -172,9 +216,13 @@ object Server {
                 // the server replays the current call, so start clean
                 Transcripts.clear()
                 Suggestions.clear()
+                connected = true
+                session++
+                tries = 0
                 sendProfile(app)
                 if (Join.step != Join.Step.IDLE) sendPerson(app)
                 update("Connected")
+                Join.onConnected()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) = ui(webSocket) {
@@ -192,6 +240,10 @@ object Server {
                     Calls.changed()
                 } else if (msg.getString("type") == "maya") {
                     Join.onServer(msg.getString("state"))
+                } else if (msg.getString("type") == "cloud") {
+                    Cloud.save(app, msg.getString("url"), msg.getString("key"))
+                } else if (msg.getString("type") == "receipt") {
+                    Receipts.arrived(msg)
                 } else {
                     update(msg.getString("text"))
                 }
@@ -209,10 +261,25 @@ object Server {
 
             private fun lost(webSocket: WebSocket, why: String) = ui(webSocket) {
                 socket = null
+                connected = false
                 update(why)
-                main.postDelayed({ connect(app) }, 3000)
+                main.postDelayed({ connect(app) }, if (tries++ < 3) 500 else 3000)
+                findAgain(app)
             }
         })
+    }
+
+    private var tries = 0
+    private var askedAt = 0L
+
+    /** The server's address changes when it restarts. It leaves the new one in the private store. */
+    private fun findAgain(app: Context) {
+        if (!Cloud.ready(app) || System.currentTimeMillis() - askedAt < 10_000) return
+        askedAt = System.currentTimeMillis()
+        kotlin.concurrent.thread {
+            val found = runCatching { JSONObject(String(fetch(Cloud.request(app, "/server").build()))).getString("url") }.getOrNull()
+            main.post { if (!found.isNullOrEmpty() && found.startsWith("https://") && found != url(app)) save(app, found, "") }
+        }
     }
 
     private fun ui(from: WebSocket, block: () -> Unit) {

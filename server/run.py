@@ -3,6 +3,7 @@
 The number's previous settings are saved once to data/number_backup.json.
 `python run.py --restore` puts them back.
 """
+import asyncio
 import json
 import os
 import re
@@ -14,7 +15,9 @@ import time
 import uvicorn
 from twilio.rest import Client
 
+import cloud
 import config
+import loop
 
 BACKUP = config.DATA_DIR / "number_backup.json"
 
@@ -59,6 +62,8 @@ def main():
     import main as server
     for name in server.PROMPTS:
         server.prompt_audio(name)
+    asyncio.run(cloud.ask("PUT", "/server", {"url": url}))  # so the phone finds this address by itself
+    asyncio.run(loop.refresh())
     print("public url:", url, flush=True)
     time.sleep(1)
     uvicorn.run(server.app, host="127.0.0.1", port=config.PORT, log_level="warning")
