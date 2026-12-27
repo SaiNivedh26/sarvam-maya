@@ -3,6 +3,7 @@ package com.sarvammaya.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -48,6 +49,8 @@ object Suggestions {
     }
 }
 
+private const val BEAT_MS = 5_000L
+
 /** The WebSocket to our own server, which holds all the keys. */
 object Server {
     var status = "Not connected"
@@ -84,11 +87,41 @@ object Server {
         editor.apply()
         socket?.cancel()
         socket = null
+        connected = false
         status = "Not connected"
         connect(context)
     }
 
-    val connected get() = status != "Not connected" && status != "Connecting…" && socket != null
+    /** The server has answered on this connection. */
+    var connected = false
+        private set
+
+    /** Counts connections, so whoever sent something can tell that it went out on one that is gone. */
+    var session = 0
+        private set
+
+    // Phones freeze apps in the background. The connection dies meanwhile, but nothing here hears of it, so a gap
+    // between two beats means it can't be trusted any more.
+    private var beatAt = 0L
+    private val beat = object : Runnable {
+        override fun run() {
+            val app = beating ?: return
+            if (wasFrozen()) renew(app)
+            beatAt = SystemClock.elapsedRealtime()
+            main.postDelayed(this, BEAT_MS)
+        }
+    }
+    private var beating: Context? = null
+
+    private fun wasFrozen() = beatAt > 0 && SystemClock.elapsedRealtime() - beatAt > BEAT_MS * 3
+
+    private fun renew(app: Context) {
+        beatAt = SystemClock.elapsedRealtime()
+        socket?.cancel()
+        socket = null
+        connected = false
+        connect(app)
+    }
 
     fun send(type: String, vararg fields: Pair<String, Any>) {
         val message = JSONObject().put("type", type)
@@ -160,6 +193,12 @@ object Server {
 
     fun connect(context: Context) {
         val app = context.applicationContext
+        if (beating == null) {
+            beating = app
+            beat.run()
+        } else if (wasFrozen()) {
+            return renew(app)
+        }
         val url = url(app)
         if (socket != null || url.isEmpty()) return
         val request = try {
@@ -177,9 +216,13 @@ object Server {
                 // the server replays the current call, so start clean
                 Transcripts.clear()
                 Suggestions.clear()
+                connected = true
+                session++
+                tries = 0
                 sendProfile(app)
                 if (Join.step != Join.Step.IDLE) sendPerson(app)
                 update("Connected")
+                Join.onConnected()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) = ui(webSocket) {
@@ -218,13 +261,15 @@ object Server {
 
             private fun lost(webSocket: WebSocket, why: String) = ui(webSocket) {
                 socket = null
+                connected = false
                 update(why)
-                main.postDelayed({ connect(app) }, 3000)
+                main.postDelayed({ connect(app) }, if (tries++ < 3) 500 else 3000)
                 findAgain(app)
             }
         })
     }
 
+    private var tries = 0
     private var askedAt = 0L
 
     /** The server's address changes when it restarts. It leaves the new one in the private store. */

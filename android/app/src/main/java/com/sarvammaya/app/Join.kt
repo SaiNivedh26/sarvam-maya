@@ -49,6 +49,7 @@ object Join {
     private var tried = false // once for each call, so a Maya who left is not called straight back
     private var askedAt = 0L
     private var asks = 0
+    private var askedOn = 0 // the connection it went out on
     private var talkedFrom = 0L // when the other person answered
     private var cancelledAt = 0L
 
@@ -67,6 +68,7 @@ object Join {
 
     private fun ask() {
         asks++
+        askedOn = Server.session
         askedAt = System.currentTimeMillis()
         trace("asking for Maya, time $asks")
         Server.send("join")
@@ -75,6 +77,14 @@ object Join {
     }
 
     private val retry = Runnable { consider() }
+
+    /** A request sent on a connection that has died since never got there, so send it again on the new one. */
+    fun onConnected() {
+        if (step == Step.CALLING && askedOn != Server.session && Calls.maya() == null) {
+            main.removeCallbacks(askAgain)
+            ask()
+        }
+    }
 
     // A Twilio trial plays a message until a key is pressed, so press one until Maya is through.
     private val pressKey = object : Runnable {
