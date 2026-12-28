@@ -37,3 +37,6 @@ client_secret*.json
 
 # local test values of the Worker
 .dev.vars*
+
+# Vercel
+.vercel/

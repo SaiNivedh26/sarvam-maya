@@ -1,0 +1,187 @@
+{
+ "amma": {
+  "name": "Amma",
+  "mix": "Tanglish",
+  "language": "ta-IN",
+  "voice": "meenakshi_ta_narration",
+  "yours": "arun_ta_customer",
+  "mood": "Seemed happy",
+  "next": "Is she walking a little every day?",
+  "turns": [
+   {
+    "text": "Hello kanna, saptiya?",
+    "english": "Hello dear, have you eaten?",
+    "say": "ஹலோ கண்ணா, சாப்டியா?",
+    "replies": [
+     {
+      "text": "Saptachu ma. Neenga saptingala?",
+      "english": "I have, Ma. Have you?",
+      "say": "சாப்டாச்சு மா. நீங்க சாப்டீங்களா?"
+     },
+     {
+      "text": "Innum illa ma, ippo dhaan work mudinjudhu.",
+      "english": "Not yet, Ma. Work only just finished.",
+      "say": "இன்னும் இல்ல மா, இப்போ தான் work முடிஞ்சுது.",
+      "todo": "Eat something"
+     },
+     {
+      "text": "Dosa saapten ma, aana unga dosa madhiri illa.",
+      "english": "I had dosa, Ma, but not like yours.",
+      "say": "தோசை சாப்டேன் மா, ஆனா உங்க தோசை மாதிரி இல்ல."
+     }
+    ],
+    "pick": 0,
+    "noted": "She asked if you had eaten."
+   },
+   {
+    "text": "Seri seri. Innaiku doctor kitta ponen, moottu vali ippo paravala.",
+    "english": "All right. I went to the doctor today. My knee pain is better now.",
+    "say": "சரி சரி. இன்னைக்கு doctor கிட்ட போனேன், மூட்டு வலி இப்போ பரவால்ல.",
+    "replies": [
+     {
+      "text": "Appadiya? Doctor enna sonnaru ma?",
+      "english": "Really? What did the doctor say, Ma?",
+      "say": "அப்படியா? Doctor என்ன சொன்னாரு மா?"
+     },
+     {
+      "text": "Super ma. Tablet correct ah saapidunga.",
+      "english": "Great, Ma. Take your tablets on time.",
+      "say": "Super மா. Tablet correct-ஆ சாப்பிடுங்க."
+     },
+     {
+      "text": "Nalla vela ma. Romba nadakkadheenga, okay va?",
+      "english": "Thank goodness, Ma. Don't walk too much, okay?",
+      "say": "நல்ல வேளை மா. ரொம்ப நடக்காதீங்க, okay வா?"
+     }
+    ],
+    "pick": 0,
+    "noted": "She saw the doctor and her knee pain is better."
+   },
+   {
+    "text": "Daily konjam nadakka sonnaru. Nee eppo veetuku varuva?",
+    "english": "He told me to walk a little every day. When are you coming home?",
+    "say": "Daily கொஞ்சம் நடக்க சொன்னாரு. நீ எப்போ வீட்டுக்கு வருவ?",
+    "replies": [
+     {
+      "text": "Pongal ku kandippa varen ma.",
+      "english": "I'll definitely come for Pongal, Ma.",
+      "say": "பொங்கலுக்கு கண்டிப்பா வரேன் மா.",
+      "todo": "Book a ticket home for Pongal"
+     },
+     {
+      "text": "Innum leave fix aagala ma. Naalaiku paathutu solren.",
+      "english": "My leave isn't fixed yet, Ma. I'll check tomorrow and tell you.",
+      "say": "இன்னும் leave fix ஆகல மா. நாளைக்கு பாத்துட்டு சொல்றேன்.",
+      "todo": "Check your leave and tell Amma tomorrow"
+     },
+     {
+      "text": "Indha weekend varen ma.",
+      "english": "I'm coming this weekend, Ma.",
+      "say": "இந்த weekend வரேன் மா.",
+      "todo": "Go home this weekend"
+     }
+    ],
+    "pick": 1,
+    "noted": "She wants to know when you are coming home."
+   },
+   {
+    "text": "Seri kanna. Paathu iru, nalla saapidu.",
+    "english": "All right, dear. Take care, and eat well.",
+    "say": "சரி கண்ணா. பாத்து இரு, நல்லா சாப்பிடு."
+   }
+  ]
+ },
+ "nani": {
+  "name": "Nani",
+  "mix": "Hinglish",
+  "language": "hi-IN",
+  "voice": "roopa_hi_companion",
+  "yours": "shubh_enhi_companion",
+  "mood": "Seemed to miss you",
+  "next": "Did her photo go through?",
+  "turns": [
+   {
+    "text": "Hello beta, khaana khaya?",
+    "english": "Hello dear, have you eaten?",
+    "say": "हेलो बेटा, खाना खाया?",
+    "replies": [
+     {
+      "text": "Haan Nani, abhi khaya. Aapne khaya?",
+      "english": "Yes Nani, just now. Have you?",
+      "say": "हाँ नानी, अभी खाया। आपने खाया?"
+     },
+     {
+      "text": "Abhi nahi Nani, bas thodi der mein.",
+      "english": "Not yet, Nani. In a little while.",
+      "say": "अभी नहीं नानी, बस थोड़ी देर में।",
+      "todo": "Eat something"
+     },
+     {
+      "text": "Maggi khayi Nani, daantna mat.",
+      "english": "I had Maggi, Nani. Don't scold me.",
+      "say": "मैगी खाई नानी, डाँटना मत।"
+     }
+    ],
+    "pick": 0,
+    "noted": "She asked if you had eaten."
+   },
+   {
+    "text": "Achha theek hai. Aaj gajar ka halwa banaya, tumhari yaad aa gayi.",
+    "english": "All right. I made carrot halwa today, and it made me think of you.",
+    "say": "अच्छा ठीक है। आज गाजर का हलवा बनाया, तुम्हारी याद आ गई।",
+    "replies": [
+     {
+      "text": "Wah Nani! Thoda mere liye bacha ke rakhna.",
+      "english": "Wow, Nani! Save a little for me.",
+      "say": "वाह नानी! थोड़ा मेरे लिए बचा के रखना।"
+     },
+     {
+      "text": "Nani, mujhe bhi recipe sikhao na.",
+      "english": "Nani, teach me the recipe too.",
+      "say": "नानी, मुझे भी recipe सिखाओ ना।",
+      "todo": "Get the halwa recipe"
+     },
+     {
+      "text": "Aapke haath ka halwa sabse best hai, Nani.",
+      "english": "Nobody makes halwa like you, Nani.",
+      "say": "आपके हाथ का हलवा सबसे best है, नानी।"
+     }
+    ],
+    "pick": 0,
+    "noted": "She made gajar ka halwa and thought of you."
+   },
+   {
+    "text": "Haan haan. Achha, phone se photo kaise bhejte hain, beta?",
+    "english": "Yes, yes. By the way, how do I send a photo from my phone, dear?",
+    "say": "हाँ हाँ। अच्छा, phone से photo कैसे भेजते हैं, बेटा?",
+    "replies": [
+     {
+      "text": "Kal video call pe sikhate hain, Nani. Easy hai.",
+      "english": "Let's do it on a video call tomorrow, Nani. It's easy.",
+      "say": "कल video call पे सिखाते हैं, नानी। Easy है।",
+      "todo": "Video call Nani tomorrow"
+     },
+     {
+      "text": "Photo kholo, phir neeche share dabao.",
+      "english": "Open the photo, then press Share at the bottom.",
+      "say": "Photo खोलो, फिर नीचे share दबाओ।",
+      "todo": "Check that Nani's photo arrived"
+     },
+     {
+      "text": "Agli baar ghar aake sab set karte hain, Nani.",
+      "english": "We'll set it all up next time I'm home, Nani.",
+      "say": "अगली बार घर आके सब set करते हैं, नानी।",
+      "todo": "Set up Nani's phone on your next visit"
+     }
+    ],
+    "pick": 1,
+    "noted": "She wants to send photos from her phone."
+   },
+   {
+    "text": "Theek hai beta. Khush raho, jaldi phone karna.",
+    "english": "All right, dear. Stay happy, and call soon.",
+    "say": "ठीक है बेटा। खुश रहो, जल्दी phone करना।"
+   }
+  ]
+ }
+}

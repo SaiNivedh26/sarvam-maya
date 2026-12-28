@@ -1,0 +1,8 @@
+{
+ "tanglish": { "text": "Naan weekend call panren, okay va?", "say": "நான் weekend call பண்றேன், okay வா?", "language": "ta-IN", "voice": "arun_ta_customer" },
+ "hinglish": { "text": "Weekend pe pakka call, theek hai?", "say": "Weekend पे पक्का call, ठीक है?", "language": "hi-IN", "voice": "shubh_enhi_companion" },
+ "manglish": { "text": "Njan weekend vilikkam, okay alle?", "say": "ഞാൻ weekend വിളിക്കാം, okay അല്ലേ?", "language": "ml-IN", "voice": "midhun_ml_companion" },
+ "tenglish": { "text": "Nenu weekend call chestanu, sarena?", "say": "నేను weekend call చేస్తాను, సరేనా?", "language": "te-IN", "voice": "charan_te_companion" },
+ "kanglish": { "text": "Naanu weekend call madtini, sarina?", "say": "ನಾನು weekend call ಮಾಡ್ತೀನಿ, ಸರಿನಾ?", "language": "kn-IN", "voice": "chetan_kn_conversation" },
+ "benglish": { "text": "Ami weekend e call korbo, thik achhe?", "say": "আমি weekend-এ call করব, ঠিক আছে?", "language": "bn-IN", "voice": "arnab_bn_conversation" }
+}

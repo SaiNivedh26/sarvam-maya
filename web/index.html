@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sarvam Maya: call home, keep talking</title>
+<meta name="description" content="Maya joins your phone call and says the next line in your own voice. Try an acted call with Amma or Nani, with no sign-in.">
+<meta name="theme-color" content="#ff9466">
+<meta property="og:title" content="Sarvam Maya: call home, keep talking">
+<meta property="og:description" content="Lift the receiver and try a call with Amma. No sign-in.">
+<link rel="icon" href="art/icon.svg">
+<link rel="preload" href="art/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+</head>
+<body>
+<main>
+<div class="stage" id="stage" data-at="home">
+  <svg class="sky" viewBox="0 0 1440 500" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g class="stars"><circle cx="1195" cy="430" r="1.5"/><circle cx="1013" cy="400" r="2"/><circle cx="95" cy="10" r="1.5"/><circle cx="1377" cy="310" r="2"/><circle cx="784" cy="173" r="1.5"/><circle cx="578" cy="260" r="1.5"/><circle cx="867" cy="285" r="2.6"/><circle cx="1416" cy="58" r="1.5"/><circle cx="1173" cy="293" r="2.6"/><circle cx="563" cy="349" r="2.6"/><circle cx="200" cy="442" r="2"/><circle cx="707" cy="57" r="2"/><circle cx="859" cy="422" r="2"/><circle cx="931" cy="368" r="1.5"/><circle cx="423" cy="368" r="2.6"/><circle cx="616" cy="59" r="1.5"/><circle cx="1225" cy="112" r="2.6"/><circle cx="758" cy="259" r="1.5"/><circle cx="1074" cy="304" r="2.6"/><circle cx="1051" cy="24" r="2.6"/><circle cx="760" cy="135" r="2.6"/><circle cx="900" cy="165" r="2"/><circle cx="1226" cy="71" r="1.5"/><circle cx="1044" cy="460" r="2.6"/><circle cx="1095" cy="111" r="1.5"/><circle cx="1265" cy="349" r="2"/><circle cx="659" cy="378" r="1.5"/><circle cx="797" cy="257" r="1.5"/><circle cx="302" cy="315" r="1.5"/><circle cx="1089" cy="16" r="1.5"/><circle cx="366" cy="18" r="2.6"/><circle cx="701" cy="295" r="2.6"/><circle cx="1290" cy="326" r="2"/><circle cx="787" cy="203" r="2.6"/><circle cx="817" cy="158" r="1.5"/><circle cx="1410" cy="260" r="1.5"/><circle cx="399" cy="226" r="2.6"/><circle cx="834" cy="59" r="2"/><circle cx="522" cy="422" r="1.5"/><circle cx="1255" cy="353" r="2"/><circle cx="935" cy="411" r="2"/><circle cx="176" cy="274" r="2"/><circle cx="984" cy="165" r="2.6"/><circle cx="857" cy="53" r="1.5"/><circle cx="1413" cy="146" r="2"/><circle cx="1018" cy="379" r="1.5"/></g></svg>
+  <div class="orb"></div>
+  <svg class="scenery" viewBox="0 0 1440 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true" overflow="visible">
+    <symbol id="palm" viewBox="290 190 95 185" overflow="visible"><path d="M347.65 372Q349.2 301.0 335.825 230h4.35Q352.2 301.0 357.8 372z M338.0 230.0Q316.5 218.2 294.9 238.5Q316.5 231.3 338.0 230.0z M338.0 230.0Q317.3 204.8 296.6 225.1Q317.3 217.9 338.0 230.0z M338.0 230.0Q328.5 195.9 318.9 216.2Q328.5 208.9 338.0 230.0z M338.0 230.0Q344.9 194.1 351.9 214.4Q344.9 207.2 338.0 230.0z M338.0 230.0Q357.6 202.2 377.2 222.5Q357.6 215.2 338.0 230.0z M338.0 230.0Q359.5 218.2 381.1 238.5Q359.5 231.3 338.0 230.0z M338.0 230.0Q354.4 231.7 370.7 252.0Q354.4 244.7 338.0 230.0z M338.0 230.0Q321.6 231.7 305.3 252.0Q321.6 244.7 338.0 230.0z"/></symbol>
+    
+    
+    <path class="far" d="M0 470C180 400 330 410 480 462C660 396 850 390 1010 452C1160 380 1320 390 1440 440V700H0z"/>
+    <path class="mid" d="M0 560C220 500 420 520 640 556C900 500 1180 506 1440 560V700H0z"/>
+    <g class="near"><use href="#palm" x="620" y="446" width="92" height="180"/><use href="#palm" x="700" y="488" width="70" height="136"/><use href="#palm" x="1330" y="386" width="130" height="250"/>
+    <path d="M0 632C320 604 980 604 1440 632V700H0z"/></g>
+    
+  </svg>
+  <svg class="home" viewBox="0 0 300 270" aria-hidden="true">
+    <path d="M30 118H270V262H30z" fill="var(--wall)"/><path d="M30 118H270V134H30z" fill="var(--shade)"/>
+    <path d="M8 120L58 52H242L292 120z" fill="var(--roof)"/><path d="M8 120H292V128H8zM30 92H270M44 72H256" fill="var(--shade)" stroke="var(--shade)" stroke-width="3"/>
+    <path d="M226 52V8" stroke="var(--shade)" stroke-width="5"/><path d="M198 20L254 8M204 10l3 17M216 7l3 17M228 5l3 16M240 3l3 14M251 1l2 13" stroke="var(--shade)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <path d="M56 262V186a27 27 0 0 1 54 0V262z" fill="var(--shade)"/><circle cx="101" cy="222" r="3" fill="var(--plate)"/>
+    <path d="M138 240V178a50 46 0 0 1 100 0V240z" fill="var(--shade)"/>
+    <clipPath id="pane"><path d="M144 234V179a44 40 0 0 1 88 0V234z"/></clipPath>
+    <g clip-path="url(#pane)"><path class="light" d="M140 130H236V240H140z"/>
+      <g class="her"><circle cx="209" cy="180" r="9" class="hair"/><path d="M156 240c0-24 14-32 32-32s32 8 32 32z" class="saree"/><path d="M176 200h20v14h-20z" fill="#9a4f33"/><circle cx="187" cy="188" r="17" fill="#b5643f"/>
+        <path d="M169 188c-1-14 8-22 19-22s20 9 18 22c-3-8-8-12-14-13-7 5-15 7-23 13z" class="hair"/><circle cx="177" cy="184" r="1.8" fill="#c21f2c"/><g class="specs" fill="none" stroke="#3a1030" stroke-width="1.6"><circle cx="175" cy="190" r="4"/><path d="M179 190h12"/></g>
+        <path d="M200 176c7 6 6 20-2 27l-5-4c4-5 4-13 1-19z" fill="#e93a22"/><path d="M216 238c2-14-4-26-14-35" stroke="#b5643f" stroke-width="8" stroke-linecap="round" fill="none"/></g></g>
+    <path d="M188 138V160M144 234H232" stroke="var(--shade)" stroke-width="0"/><path d="M130 236H246V246H130z" fill="var(--roof)"/>
+    <path d="M0 262H300V270H0z" fill="var(--near)"/>
+    <path d="M252 262v-22h28v22z" fill="var(--roof)"/><path d="M266 240c-14-6-15-18-12-26 6 2 9 6 11 11 0-9 3-15 9-19 4 9 3 27-8 34z" fill="#1f7a5c"/>
+  </svg>
+  <div class="wire" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="pole" d="M47 14V100"/><path class="pole" d="M45.6 20H48.4"/><path class="line" id="line" pathLength="100" d="M0 26Q24 62 47 18Q74 84 100 82"/><path class="pulse" pathLength="100" d="M0 26Q24 62 47 18Q74 84 100 82"/></svg>
+    <i class="bird" style="--x:17%;--y:41%;--i:0"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:21%;--y:41.5%;--i:1"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:29%;--y:39%;--i:2"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:64%;--y:52.5%;--i:3"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:70%;--y:60.5%;--i:4"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i></div>
+  <div class="table"></div>
+  <span class="name wrap" style="left:0;right:0">Sarvam Maya</span>
+  <div class="inner">
+    <div class="talk" id="home">
+      <h1>Call Amma. Keep talking.</h1>
+      <p class="lead">When you run out of things to say, Maya joins the call and says the next line in your own voice.</p>
+      <div class="calls">
+        <button class="button main" data-call="amma">Call Amma<small>in Tanglish</small></button>
+        <button class="button" data-call="nani">Call Nani<small>in Hinglish</small></button>
+        <p class="small">Or dial 1 for Amma, 2 for Nani. It’s acted, with sound, and needs no sign-in.</p>
+      </div>
+    </div>
+    <div class="talk call" id="call" tabindex="-1" hidden>
+      <div class="top"><h2><span id="who"></span><small id="mix" role="status"></small></h2>
+        <button class="chip" id="sound" aria-pressed="true">Sound on</button><button class="chip end" id="end">Hang up</button></div>
+      <ol class="lines" id="lines" aria-live="polite"></ol>
+      <div class="slips">
+        <header><span id="asks"></span><label class="auto">Let Maya answer <input type="checkbox" role="switch" id="auto"></label></header>
+        <p class="waiting" id="waiting"></p>
+        <div class="replies" id="replies"></div>
+      </div>
+    </div>
+    <div class="talk receipt" id="receipt" tabindex="-1" hidden>
+      <div class="slot"><div class="paper" id="paper"></div></div>
+      <div class="printer"></div>
+      <div class="calls"><button class="button main" id="again"></button><a class="button" href="#how">How a real call works<small>step by step</small></a></div>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <svg viewBox="0 200 390 410">
+        <ellipse cx="195" cy="594" rx="215" ry="13" fill="#1822a8"/>
+        <g class="cord" fill="none" stroke="#8e1d12" stroke-width="6"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/><g stroke="#e93a22" stroke-width="3.5"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/></g></g>
+        <clipPath id="body"><path d="M12 592C12 440 52 306 104 252H286C338 306 378 440 378 592Z"/></clipPath>
+        <g clip-path="url(#body)"><path d="M0 240h390v360H0z" fill="#e93a22"/><path d="M300 240C350 330 352 470 350 600H390V240Z" fill="#be2a15"/><path d="M0 600C6 440 50 300 104 252H122C74 306 38 440 36 600Z" fill="#ff7a5e"/></g>
+        <g transform="translate(63 -78)translate(132 268)scale(1.78 1.36)translate(-132 -268)"><path d="M100 334l-6-20h14l5 9h38l5-9h14l-6 20z" fill="#8e1d12"/></g>
+        <circle cx="195" cy="423" r="143" fill="#8e1d12"/><circle cx="195" cy="419" r="140" fill="#fff1c9"/><circle cx="195" cy="419" r="132" fill="#f3d79b"/>
+        <g class="dial" id="dial" fill="#5b1f4e" text-anchor="middle" font-size="27" font-weight="700"><g class="hole" data-digit="1"><circle cx="245.5" cy="331.5" r="24" fill="#fff1c9"/><text x="245.5" y="340.5">1</text></g><g class="hole" data-digit="2"><circle cx="195.0" cy="318.0" r="24" fill="#fff1c9"/><text x="195.0" y="327.0">2</text></g><g class="hole" data-digit="3"><circle cx="144.5" cy="331.5" r="24" fill="#fff1c9"/><text x="144.5" y="340.5">3</text></g><g class="hole" data-digit="4"><circle cx="107.5" cy="368.5" r="24" fill="#fff1c9"/><text x="107.5" y="377.5">4</text></g><g class="hole" data-digit="5"><circle cx="94.0" cy="419.0" r="24" fill="#fff1c9"/><text x="94.0" y="428.0">5</text></g><g class="hole" data-digit="6"><circle cx="107.5" cy="469.5" r="24" fill="#fff1c9"/><text x="107.5" y="478.5">6</text></g><g class="hole" data-digit="7"><circle cx="144.5" cy="506.5" r="24" fill="#fff1c9"/><text x="144.5" y="515.5">7</text></g><g class="hole" data-digit="8"><circle cx="195.0" cy="520.0" r="24" fill="#fff1c9"/><text x="195.0" y="529.0">8</text></g><g class="hole" data-digit="9"><circle cx="245.5" cy="506.5" r="24" fill="#fff1c9"/><text x="245.5" y="515.5">9</text></g><g class="hole" data-digit="0"><circle cx="282.5" cy="469.5" r="24" fill="#fff1c9"/><text x="282.5" y="478.5">0</text></g></g>
+        <path d="M279 421L335 423" stroke="#8e1d12" stroke-width="10" stroke-linecap="round"/>
+        <circle cx="195" cy="419" r="46" fill="#e93a22"/>
+        <g transform="translate(173 397)scale(1.83)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></g>
+        <g class="waves"><path d="M-8 178C-26 150-24 118-6 92M-34 190C-60 150-56 106-32 70"/><path d="M392 128C412 104 414 76 402 50M420 136C446 106 448 66 432 34"/></g>
+        <g class="receiver" id="receiver"><g transform="translate(63 -78)translate(132 268)scale(1.78 1.36)translate(-132 -268)">
+          <path d="M34 326c-8-40 24-58 98-58s106 18 98 58c-1 5-4 7-9 7h-38c-5 0-8-2-9-7-3-15-12-21-42-21s-39 6-42 21c-1 5-4 7-9 7H43c-5 0-8-2-9-7z" fill="#e93a22"/><path d="M46 302c8-20 34-27 86-27s78 7 86 27c-14-11-40-15-86-15s-72 4-86 15z" fill="#ff7a5e"/><path d="M33 318c0 3 0 5 1 8 1 5 4 7 9 7h38c5 0 8-2 9-7l2-8zM231 318c0 3 0 5-1 8-1 5-4 7-9 7h-38c-5 0-8-2-9-7l-2-8z" fill="#be2a15"/></g></g>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<section class="how" id="how">
+  <div class="wrap"><div class="exit"></div><div class="unroll"><div class="bill paper">
+    <h2>Phone bill<small>for one real call with Maya on the line</small></h2>
+    <table>
+      <thead><tr><th scope="col">What happens</th><th scope="col">Who does it</th></tr></thead>
+      <tbody>
+        <tr><td><b>You call home</b><span>Dial or answer on your Android phone, as you always do.</span></td><td>You</td></tr>
+        <tr><td><b>Maya joins</b><span>She rings your phone and the app merges the two calls.</span></td><td>Twilio</td></tr>
+        <tr><td><b>She listens</b><span>Their words become text, even when Tamil and English share a sentence.</span></td><td>Saaras</td></tr>
+        <tr><td><b>She writes three replies</b><span>In your words, for this person. Say one yourself, or let her answer.</span></td><td>DeepSeek on Token Factory</td></tr>
+        <tr><td><b>They hear your voice</b><span>It’s cloned from your own recordings. Tap Stop AI and she goes quiet.</span></td><td>Voice cloning</td></tr>
+        <tr><td><b>A receipt prints</b><span>What they told you, what you promised, and what to ask next time.</span></td><td>Token Factory</td></tr>
+        <tr><td><b>Her lines get marked</b><span>A second model scores how much she sounded like a friend, so she never marks her own work.</span></td><td>Sarvam 105B</td></tr>
+      </tbody>
+      <tfoot><tr><td>Amount due</td><td>One more call, soon</td></tr></tfoot>
+    </table>
+  </div></div></div>
+</section>
+
+<section class="mix"><div class="wrap">
+  <h2>She talks the way your house talks</h2>
+  <p>Put in a cassette. Each one says “I’ll call you this weekend, okay?” in a different mix.</p>
+  <div class="player">
+    <div><svg class="radio" viewBox="58 92 216 136" aria-hidden="true"><path d="M92 124v-14c0-8 5-13 13-13h122c8 0 13 5 13 13v14" fill="none" stroke="#8E1D12" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M80,118h172a14,14 0 0 1 14,14v78a14,14 0 0 1 -14,14h-172a14,14 0 0 1 -14,-14v-78a14,14 0 0 1 14,-14z" fill="#E93A22"/><path d="M252 118c8 0 14 6 14 14v78c0 8-6 14-14 14h-20c8-28 8-78 0-106z" fill="#BE2A15"/><path d="M80 118h150v7H78c-4 0-6 3-6 8v78c-4-3-6-6-6-11v-68c0-8 6-14 14-14z" fill="#FF7A5E"/><path d="M98,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M122,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M146,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M170,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/>
+      <g class="deck"><path d="M92,136h82a8,8 0 0 1 8,8v46a8,8 0 0 1 -8,8h-82a8,8 0 0 1 -8,-8v-46a8,8 0 0 1 8,-8z" fill="var(--tape, #5b5e6e)"/><rect x="92" y="141" width="82" height="13" rx="2" fill="#fff"/><text id="label" x="133" y="151"></text><path d="M99,157h68a5,5 0 0 1 5,5v14a5,5 0 0 1 -5,5h-68a5,5 0 0 1 -5,-5v-14a5,5 0 0 1 5,-5z" fill="#3A1030"/>
+      <g class="reel" style="transform-origin:114px 169px"><circle cx="114" cy="169" r="8" fill="#fff1c9"/><path d="M114 163v12M108 169h12" stroke="#3a1030" stroke-width="2.4"/></g><g class="reel" style="transform-origin:152px 169px"><circle cx="152" cy="169" r="8" fill="#fff1c9"/><path d="M152 163v12M146 169h12" stroke="#3a1030" stroke-width="2.4"/></g></g><path d="M192,168a30,30 0 1 0 60,0a30,30 0 1 0 -60,0z" fill="#8E1D12"/><path d="M201.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M201.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M201.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M210.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M210.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M210.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M210.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M210.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M219.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M219.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M219.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M219.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M219.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M228.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M228.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M228.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M228.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M228.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M237.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M237.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/><path d="M237.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#FF7A5E"/></svg><p class="now" id="now" role="status">No cassette in yet</p></div>
+    <div class="rack"><button class="tape" data-tape="tanglish" style="--tape:#2433e0"><span>Tanglish</span></button><button class="tape" data-tape="hinglish" style="--tape:#e93a22"><span>Hinglish</span></button><button class="tape" data-tape="manglish" style="--tape:#17805a"><span>Manglish</span></button><button class="tape" data-tape="tenglish" style="--tape:#8a2f86"><span>Tenglish</span></button><button class="tape" data-tape="kanglish" style="--tape:#b45a00"><span>Kanglish</span></button><button class="tape" data-tape="benglish" style="--tape:#1f6f6b"><span>Benglish</span></button></div>
+  </div>
+</div></section>
+
+<section class="app"><div class="wrap">
+  <h2>In the real app, she learns from you</h2>
+  <div class="screens">
+    <figure><figcaption>Home tells you who hasn’t heard from you in a while.</figcaption><img src="art/home.webp" width="560" height="1120" alt="Home screen with a red rotary phone. It says Amma hasn’t heard from you in 12 days."></figure>
+    <figure><figcaption>Record your own voice for each mix you speak.</figcaption><img src="art/voice.webp" width="560" height="1120" alt="My voice screen, with recordings of everyday Tanglish."></figure>
+    <figure><figcaption>Tap the words you’d pause after, and she pauses there too.</figcaption><img src="art/pauses.webp" width="560" height="1120" alt="Listening test asking where you would pause in a Tamil sentence."></figure>
+  </div>
+</div></section>
+
+<section class="honest"><div class="wrap">
+  <h2>Tell them about Maya first</h2>
+  <div>
+    <p>Maya doesn’t announce herself, and the calls she joins are recorded so you can go through them later. Ask the person you’re calling before you use her with them.</p>
+    <p>The call on this page is acted. We wrote the lines, and the voices are Sarvam’s stock voices. It rings no one, and what you tap isn’t sent anywhere.</p>
+    <div class="calls"><a class="button" href="https://maya.sainivedh26.workers.dev/">Get the Android app<small>by invitation</small></a><a class="button" href="https://github.com/SaiNivedh26/sarvam-maya">Read the code<small>on GitHub</small></a></div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap">Made by team Nooglers for the Sarvam Year-End Hackathon.</div></footer>
+</body>
+</html>
