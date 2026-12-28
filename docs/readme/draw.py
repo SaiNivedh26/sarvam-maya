@@ -40,7 +40,13 @@ MOTION = """@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 @keyframes b2{0%,20%{opacity:0;transform:translateY(14px)}23%,to{opacity:1}}
 @keyframes b3{0%,31%{opacity:0;transform:translateY(14px)}34%,to{opacity:1}}
 .paper{animation:paper 16s infinite}@keyframes paper{0%{transform:translateY(600px)}16%,97%{transform:none;opacity:1}to{transform:translateY(-40px);opacity:0}}
-.step{opacity:0;animation:step 6s infinite}@keyframes step{0%,20%,to{opacity:0}6%{opacity:1}}"""
+.step{opacity:0;animation:step 6s infinite}@keyframes step{0%,20%,to{opacity:0}6%{opacity:1}}
+.b4{animation:b4 16s infinite}@keyframes b4{0%,42%{opacity:0;transform:translateY(14px)}45%,to{opacity:1}}
+.right,.left,.down{animation:right 2.4s infinite}.left{animation-name:left}.down{animation-name:down}
+@keyframes right{0%{opacity:0;transform:translateX(-24px)}40%{opacity:1}80%,to{opacity:0;transform:none}}
+@keyframes left{0%{opacity:0;transform:translateX(24px)}40%{opacity:1}80%,to{opacity:0;transform:none}}
+@keyframes down{0%{opacity:0;transform:translateY(-24px)}40%{opacity:1}80%,to{opacity:0;transform:none}}
+.turn{animation:turn 14s 1s infinite}@keyframes turn{0%,60%,to{transform:none}30%{transform:rotate(210deg)}}"""
 
 
 class Face:
@@ -153,9 +159,10 @@ def drawing(name, tint=None):
     return float(root.get(A + "viewportHeight")), f'<defs>{"".join(defs)}</defs>{body}'
 
 
-def scene(name, top):
-    """A scene across the whole width, starting at [top]."""
-    return f'<g transform="translate(0 {top:.1f})scale({ZOOM:.4f})">{drawing("scene_" + name)[1]}</g>'
+def scene(name, top, *over):
+    """A scene across the whole width, starting at [top], with any drawings laid [over] it."""
+    art = "".join(drawing(n)[1] for n in ("scene_" + name, *over))
+    return f'<g transform="translate(0 {top:.1f})scale({ZOOM:.4f})">{art}</g>'
 
 
 def move(art, pattern, kind, delay=0.0):
@@ -174,6 +181,11 @@ STEAM = "M306 340c"
 
 def icon(name, x, y, size, tint):
     return f'<g transform="translate({x} {y})scale({size / 24})">{drawing("ic_" + name, tint)[1]}</g>'
+
+
+def logo(name, x, y, size):
+    high, art = drawing("app_" + name)
+    return f'<g transform="translate({x} {y})scale({size / high:.4f})">{art}</g>'
 
 
 def box(x, y, w, h, fill, r=0):
@@ -208,7 +220,7 @@ def tiles():
 def call():
     height = 1290
     p = Picture(height, NIGHT)
-    art = move(move(scene("ringing", height - 648 * ZOOM), HANDSET, "shake"), "M44 436c", "wave")
+    art = move(move(scene("ringing", height - 648 * ZOOM, "receiver_ringing", "ring_waves"), HANDSET, "shake"), "M44 436c", "wave")
     p.add(move(art, STARS, "star", 0.7))
     y = p.words(48, 92, "When the talk runs dry, she carries on", 54, WHITE, TITLE, 700, 1.1)
     p.line(48, y - 6, "An example call with Amma, in Tanglish", 26, "#e3d3f2")
@@ -268,6 +280,147 @@ def receipt():
     p.save("4-receipt", "An example receipt after a call: a summary, their mood, what to do and what to ask next time")
 
 
+def cowork():
+    height = 956
+    p = Picture(height, "#ff9466")
+    p.add('<circle cx="630" cy="712" r="130" fill="#fff1c9"/>', box(0, height - 262, W, 12, EDGE), box(0, height - 250, W, 250, BLUE))
+    y = p.words(48, 92, "A promise becomes a plan", 47, DUSK, TITLE, 710, 1.1)
+    p.line(48, y - 6, "Talk to Cowork, out loud, in your own language", 27, DUSK, BOLD)
+    y += 30
+    for i, (mine, said, more) in enumerate([
+        (False, "You told Amma you’d check the bus.", "Shall I plan it? Which day?"),
+        (True, "Friday evening, in my calendar.", ""),
+        (False, "Friday at 7, “Check the bus”.", "Shall I add it?"),
+        (True, "Yes, add it.", ""),
+    ]):
+        w = max(BOLD.wide(said, 29), BOLD.wide(more, 29)) + 52
+        tall, x = 104 if more else 68, W - 48 - w if mine else 48
+        p.add(f'<g class="b{i}">', box(x, y, w, tall, BLUE if mine else WHITE, 24))
+        for n, text in enumerate(filter(None, (said, more))):
+            p.line(x + 26, y + 43 + n * 38, text, 29, WHITE if mine else INK, BOLD)
+        p.add("</g>")
+        y += tall + 16
+    p.add('<g class="b4">', box(48, y + 6, 420, 84, "#17935a", 20), icon("check", 70, y + 26, 44, WHITE))
+    p.line(130, y + 41, "In your calendar", 28, WHITE, BOLD)
+    p.line(130, y + 73, "Friday, 7 pm", 24, "#d9f5e6")
+    p.add("</g>")
+    for i, (name, text) in enumerate([("googlecalendar", "Calendar"), ("gmail", "Gmail"), ("googletasks", "Tasks"), ("googledrive", "Drive")]):
+        x = 48 + i * 180
+        p.add(box(x, height - 212, 164, 122, WHITE, 20), logo(name, x + 57, height - 196, 50))
+        p.line(x + 82, height - 110, text, 25, INK, BOLD, True)
+    p.line(W / 2, height - 38, "Nothing is added until you say yes", 28, WHITE, BOLD, True)
+    p.save("9-cowork", "Cowork, by voice: Maya brings up what you promised, asks which day, and adds it to your calendar when you say yes")
+
+
+def flow():
+    bands = [
+        (DAY, DUSK, "Once: she learns you", WHITE, INK, GREY, [
+            ("Ten questions", "You answer out loud, the way you’d talk"),
+            ("Words, voice", "Gemma learns one, voice cloning the other"),
+            ("Try her out", "Choose her tone by ear, or take a practice call"),
+        ]),
+        (BLUE, WHITE, "On a call: she joins and replies", PLATE, INK, GREY, [
+            ("You call", "Dial or answer as you always do"),
+            ("Maya rings you", "Her Cloudflare Worker asks Twilio to call"),
+            ("App merges", "Now all three of you are on one call"),
+            ("Saaras listens", "Turns their words into text"),
+            ("DeepSeek", "Writes a reply in your style, for this person"),
+            ("Your voice", "Says it into the call, then she listens again"),
+        ]),
+        (CREAM, INK, "After you hang up: she gets better", WHITE, INK, GREY, [
+            ("Receipt", "What was said, their mood, what you promised"),
+            ("105B marks her", "Would a friend have put it that way?"),
+            ("Better wording", "Your own corrections count from the next call"),
+            ("Blind test", "New wording against old, judged unseen"),
+            ("You decide", "Winners wait for your yes"),
+            ("Learned", "She uses it from the next call"),
+        ]),
+        (NIGHT, WHITE, "Between calls: you’re ready", BUBBLE, WHITE, "#e3d3f2", [
+            ("Your week", "Who to call and why, read aloud by Bulbul"),
+            ("Cowork", "Plans your promises in your Google apps"),
+            ("Paper photo", "Document AI turns it into things to say"),
+        ]),
+    ]
+    wide, tall, gap = 214, 168, 35
+    p = Picture(sum(104 + len(b[-1]) // 3 * (tall + 44) + 8 for b in bands) + 84, NIGHT)
+    y, count = 0, 0
+
+    def arrow(kind, x, y, tint):
+        head = {"right": "M-7 -9L7 0L-7 9", "left": "M7 -9L-7 0L7 9", "down": "M-9 -7L0 7L9 -7"}[kind]
+        p.add(f'<g transform="translate({x} {y})"><path d="{head}" fill="none" stroke="{tint}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+              f'<circle class="{kind}" r="6" fill="{RED}" opacity="0"/></g>')
+
+    for sky, title, name, card, ink, soft, steps in bands:
+        high = 104 + len(steps) // 3 * (tall + 44) + 8
+        p.add(box(0, y, W, high, sky))
+        p.line(44, y + 66, name, 35, title, TITLE)
+        for i, (head, text) in enumerate(steps):
+            row, col = divmod(i, 3)
+            back = row % 2  # every second row runs right to left, so the path never jumps
+            x, top = 44 + (2 - col if back else col) * (wide + gap), y + 96 + row * (tall + 44)
+            p.add(box(x, top, wide, tall, card, 20),
+                  f'<rect class="step" style="animation-delay:{count * .6:.1f}s;animation-duration:{18 * .6:.1f}s" x="{x}" y="{top}" width="{wide}" height="{tall}" rx="20" fill="none" stroke="{RED}" stroke-width="6"/>')
+            p.line(x + 18, top + 42, head, 27, ink, BOLD)
+            p.words(x + 18, top + 76, text, 23, soft, width=wide - 34, gap=1.2)
+            count += 1
+            if sky == NIGHT:
+                continue  # these come in any order
+            if col < 2:
+                arrow("left" if back else "right", x - gap / 2 if back else x + wide + gap / 2, top + tall / 2, title)
+            elif i + 1 < len(steps):
+                arrow("down", x + wide / 2, top + tall + 22, title)
+        y += high
+    p.add(box(0, y, W, 84, RED))
+    p.line(W / 2, y + 53, "And on the next call, she remembers", 33, WHITE, BOLD, True)
+    p.save("../maya-flow", "The whole flow: she learns you once, joins a call and answers in your voice, gets better after it, and keeps you ready for the next one")
+
+
+def stacks():
+    groups = [
+        ("On the call", RED, [
+            ("mic", "Saaras", "Hears them live, in mixed languages"),
+            ("speaker", "Voice cloning", "Speaks the replies in your voice"),
+            ("edit", "Token Factory", "DeepSeek writes each reply, Gemma the receipt"),
+        ]),
+        ("After you hang up", BLUE, [
+            ("loop", "Sarvam 105B", "Marks how natural each line was"),
+            ("check", "Prism", "Makes the quick yes-or-no checks"),
+            ("keyboard", "Dictate", "Turns your spoken note into clean text"),
+            ("info", "Mayura", "Shows any line in English"),
+        ]),
+        ("Between calls", "#5b1f4e", [
+            ("calendar", "Cowork", "Plans promises in your Google apps, by voice"),
+            ("people", "Managed Agents", "Writes “Your week”: who to call and why"),
+            ("play", "Bulbul", "Reads your week aloud, and speaks for Cowork"),
+            ("mail", "Document AI", "Reads a photo of an invitation or notice"),
+            ("call", "Voice Agents", "Rings you as someone you know, to practise"),
+        ]),
+    ]
+    row, head = 118, 84
+    p = Picture(250 + sum(head + (len(g[2]) + 1) // 2 * row + 14 for g in groups) + 20, WHITE)
+    p.line(48, 104, "Sarvam Stacks", 56, INK, TITLE)
+    p.words(48, 156, "Twelve Sarvam products, and the one job each of them does for Maya.", 28, GREY, width=480)
+    # the dial has one hole for each product
+    holes = "".join(f'<g transform="rotate({i * 30})"><circle cx="0" cy="-58" r="11" fill="{shade}"/></g>'
+                    for i, shade in enumerate(g[1] for g in groups for _ in g[2]))
+    p.add(f'<g transform="translate(664 126)"><circle r="86" fill="{DARK_RED}"/><circle r="80" fill="{PLATE}"/><g class="turn">{holes}</g><circle r="30" fill="{RED}"/></g>',
+          icon("call", 646, 108, 36, WHITE))
+    y, count = 250, 0
+    for name, shade, items in groups:
+        p.add(box(48, y, 704, 3, "#ecebf2"))
+        p.line(48, y + 52, name, 32, shade, TITLE)
+        y += head
+        for i, (art, product, job) in enumerate(items):
+            x, top = 48 + i % 2 * 360, y + i // 2 * row
+            p.add(f'<circle cx="{x + 34}" cy="{top + 36}" r="34" fill="{shade}"/>', icon(art, x + 17, top + 19, 34, WHITE),
+                  f'<circle class="step" style="animation-delay:{count * .9:.1f}s;animation-duration:10.8s" cx="{x + 34}" cy="{top + 36}" r="38" fill="none" stroke="#ffb84d" stroke-width="5"/>')
+            p.line(x + 84, top + 25, product, 29, INK, BOLD)
+            p.words(x + 84, top + 54, job, 22, GREY, width=256, gap=1.2)
+            count += 1
+        y += (len(items) + 1) // 2 * row + 14
+    p.save("10-stacks", "Sarvam Stacks: the twelve Sarvam products Maya uses, and what each one does")
+
+
 def learn():
     height = 600
     p = Picture(height, DAY)
@@ -282,7 +435,7 @@ def learn():
 def phones():
     p = Picture(760, CREAM)
     p.line(48, 88, "On your phone", 54, INK, TITLE)
-    for i, (shot, text) in enumerate([("5a-dialer", "A dial that turns"), ("2-teach-her", "Tell her what you’d say"), ("1-pauses", "Tap where you’d pause")]):
+    for i, (shot, text) in enumerate([("../readme/home", "Lift to use Maya"), ("2-teach-her", "Tell her what you’d say"), ("1-pauses", "Tap where you’d pause")]):
         x, wide = 48 + i * 242, 220
         im = Image.open(HERE.parent / f"x-posts/{shot}.png").convert("RGB")
         im = im.crop((0, 0, im.width, int(im.width * 2.16))).resize((440, 950), Image.LANCZOS)
@@ -324,5 +477,5 @@ def end():
     p.save("8-goodnight", "Who hasn’t heard from you in a while?")
 
 
-for draw in (hero, tiles, call, receipt, learn, phones, works, end):
+for draw in (hero, tiles, call, receipt, cowork, learn, phones, works, flow, stacks, end):
     draw()
