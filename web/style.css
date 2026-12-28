@@ -20,6 +20,7 @@ h2 { font-size: clamp(2rem, 4.4vw, 3.5rem); }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
 a { color: inherit; text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
+[tabindex="-1"]:focus-visible { outline: 0; box-shadow: none; } /* the page moves focus here for screen readers; it is not a control */
 [hidden] { display: none !important; }
 
 /* ----- the stage: her house far away on the left, your phone on the right, and one wire between them ----- */

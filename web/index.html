@@ -11,6 +11,7 @@
 <link rel="icon" href="art/icon.svg">
 <link rel="preload" href="art/anek.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>addEventListener('click', (e) => { window.early = e.target.closest('[data-call]')?.dataset.call; });</script><!-- a tap before demo.js arrives -->
 <script src="demo.js" defer></script>
 </head>
 <body>
@@ -24,7 +25,7 @@
     
     <path class="far" d="M0 470C180 400 330 410 480 462C660 396 850 390 1010 452C1160 380 1320 390 1440 440V700H0z"/>
     <path class="mid" d="M0 560C220 500 420 520 640 556C900 500 1180 506 1440 560V700H0z"/>
-    <g class="near"><use href="#palm" x="620" y="446" width="92" height="180"/><use href="#palm" x="700" y="488" width="70" height="136"/><use href="#palm" x="1330" y="386" width="130" height="250"/>
+    <g class="near"><use href="#palm" x="790" y="446" width="92" height="180"/><use href="#palm" x="872" y="488" width="70" height="136"/><use href="#palm" x="1330" y="386" width="130" height="250"/>
     <path d="M0 632C320 604 980 604 1440 632V700H0z"/></g>
     
   </svg>

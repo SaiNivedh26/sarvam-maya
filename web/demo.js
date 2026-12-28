@@ -174,3 +174,5 @@ document.querySelector('.rack').onclick = async (e) => {
   radio.classList.add('playing');
   player.play().catch(player.onerror);
 };
+
+if (window.early) call(window.early); // they tapped while this was still loading
