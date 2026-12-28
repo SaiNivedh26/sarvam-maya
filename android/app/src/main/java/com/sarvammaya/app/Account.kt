@@ -36,12 +36,16 @@ object Account {
     /** The number Maya calls from. */
     val maya get() = saved("maya")
 
+    /** Whether they are signed in to Sarvam, for practice calls. */
+    val practice get() = prefs.getBoolean("practice", false)
+
     /** Signed in once, but the admin has taken the access away. */
     val blocked get() = prefs.getBoolean("blocked", false)
     val ready get() = token.isNotEmpty() && !blocked
 
     private fun keep(me: JSONObject) = prefs.edit().apply {
         listOf("name", "email", "phone", "maya").forEach { putString(it, me.optString(it)) }
+        putBoolean("practice", me.optBoolean("practice"))
         putBoolean("blocked", false)
     }.apply()
 

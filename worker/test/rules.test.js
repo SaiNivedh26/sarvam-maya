@@ -3,7 +3,13 @@ import { test } from 'node:test';
 import { Ear, sameWords, settle } from '../src/hearing.js';
 import { START, decide, fit, rival } from '../src/rhythm.js';
 import { clearWin, readGrade } from '../src/loop.js';
-import { readReply } from '../src/notes.js';
+import { paperText, readReply } from '../src/notes.js';
+import { readWeek, spokenWeek } from '../src/week.js';
+import { connect, find } from '../src/connect.js';
+import { readEvents, readStatus, settle as orOff } from '../src/cowork.js';
+import { inTheirs, opening } from '../src/live.js';
+import { canPractise, part, practise, signIn, signedIn, unseal } from '../src/practice.js';
+import { decide as sure, dictate, translate } from '../src/sarvam.js';
 import { fromUlaw, median, reshape, tune, pcmWav, readWav, resample, toUlaw } from '../src/sound.js';
 import { promptly } from '../src/sarvam.js';
 import { steady, tighten } from '../src/delivery.js';
@@ -69,4 +75,165 @@ test('faster keeps the tone, and a line read high comes back to her usual voice'
   assert.ok(Math.abs(12 * Math.log2(at(quick) / at(x))) < 0.4);
   const me = { data: { tones: { a: [150, 150, 152, 148, 150] } }, keep() {} };
   assert.ok(steady(me, 190, 'a') < 165 && steady(me, 190, 'a') > 150); assert.equal(steady(me, 190, 'new'), 190);
+});
+
+// ----- what Sarvam's other products send back -----
+const sarvam = { env: { SARVAM_KEY: 'x' }, log() {} };
+/** Runs [work] with Sarvam answering [body]. */
+async function answering(body, status, work) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+  try { return await work(); } finally { globalThis.fetch = real; }
+}
+test('a decision is a number, or it is an error', async () => {
+  assert.equal(await answering({ answers: { it: { noul: 0.93 } } }, 200, () => sure(sarvam, 'a', 'b?')), 0.93);
+  for (const [body, status] of [[{}, 200], [{ answers: { it: { noul: 'yes' } } }, 200], ['<html>', 200], [{ error: { message: 'no' } }, 500]]) {
+    await assert.rejects(answering(body, status, () => sure(sarvam, 'a', 'b?')));
+  }
+});
+test('a note that could not be tidied is not passed off as one', async () => {
+  const clip = new Uint8Array(4);
+  assert.equal(await answering({ text: ' Amma is fine. ', degraded: null }, 200, () => dictate(sarvam, clip, ['Amma'])), 'Amma is fine.');
+  assert.equal(await answering({ text: 'umm amma', degraded: 'cleanup_failed' }, 200, () => dictate(sarvam, clip, [])), '');
+  assert.equal(await answering({}, 200, () => dictate(sarvam, clip, [])), '');
+  await assert.rejects(answering({ error: {} }, 400, () => dictate(sarvam, clip, [])));
+});
+test('a translation that is missing is empty', async () => {
+  assert.equal(await answering({ translated_text: 'Did you eat? ' }, 200, () => translate(sarvam, 'x')), 'Did you eat?');
+  assert.equal(await answering({}, 200, () => translate(sarvam, 'x')), '');
+  await assert.rejects(answering('', 502, () => translate(sarvam, 'x')));
+});
+test('a paper becomes lines to check, and rubbish becomes nothing', () => {
+  assert.equal(paperText({ kind: 'Wedding invitation', date: '2027-02-14', place: 'Madurai', people: ['Karthik', 5, ''], todo: [] }), 'Wedding invitation. date: 2027-02-14. place: Madurai. people: Karthik');
+  for (const bad of [null, 'text', [], {}, { kind: 'Notice' }, { people: 'Karthik', facts: [null] }]) assert.equal(paperText(bad), '');
+});
+test('the week keeps to people who are there', () => {
+  const made = { headline: 'A warm week.', calls: [{ name: 'amma', why: 'Her knee.', ask: 'How is it?' }, { name: 'Nobody', why: 'x', ask: 'y' }, 'junk'], promises: [{ name: 'Ravi', what: 'Send the resume' }, { name: 'Ravi' }] };
+  const w = readWeek(made, ['Amma', 'Ravi']);
+  assert.deepEqual(w.calls.map((c) => c.name), ['Amma']); assert.equal(w.promises.length, 1);
+  assert.match(spokenWeek(w), /Call Amma.*\n.*Send the resume, for Ravi/s);
+  assert.deepEqual(readWeek({ headline: 'Quiet.' }, []), { headline: 'Quiet.', calls: [], promises: [] });
+  for (const bad of [null, undefined, 'x', {}, { headline: 5 }]) assert.throws(() => readWeek(bad, []));
+});
+test('an assistant finds one person or is told why not', () => {
+  const all = [{ name: 'Lakshmi', calls: 'amma', relationship: 'Mother' }, { name: 'Ravi', relationship: 'Friend' }, { name: 'Arun', relationship: 'Friend' }];
+  assert.equal(find(all, ' AMMA ').name, 'Lakshmi'); assert.equal(find(all, 'mother').name, 'Lakshmi');
+  assert.throws(() => find(all, 'friend'), /More than one/); assert.throws(() => find(all, 'Sunil'), /Nobody/); assert.throws(() => find(all, ''), /Nobody/);
+});
+
+/** A small stand-in for the store: one owner with the key "a…a" and one saved person. */
+function house(status = 'allowed') {
+  const book = { version: 1, data: { people: { 9: { name: 'Amma', relationship: 'Mother', number: '+910000000009', cards: [], changed: 5 } } } };
+  const DB = { prepare: (sql) => ({ bind: (...given) => ({
+    first: async () => (sql.includes('FROM links') ? (status === 'allowed' ? { id: 'me' } : null) : { version: book.version, data: JSON.stringify(book.data) }),
+    run: async () => { if (sql.startsWith('UPDATE books')) { book.data = JSON.parse(given[0]); book.version++; } return { meta: { changes: 1 } }; },
+    all: async () => ({ results: [] }),
+  }) }) };
+  const ask = async (body, headers = { authorization: `Bearer ${'a'.repeat(43)}` }) => connect({ DB, ADDRESS: 'https://maya.example' }, new Request('https://maya.example/mcp', { method: 'POST', headers, body: JSON.stringify(body) }));
+  const use = async (name, args) => (await (await ask({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result;
+  return { book, ask, use };
+}
+test('only the right key gets an answer, and never from a web page', async () => {
+  const { ask } = house(), hello = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } };
+  assert.equal(await ask(hello, {}), null); assert.equal(await ask(hello, { authorization: 'Bearer short' }), null);
+  assert.equal(await house('blocked').ask(hello), null);
+  assert.equal((await ask(hello, { authorization: `Bearer ${'a'.repeat(43)}`, origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await (await ask(hello)).json()).result.protocolVersion, '2025-06-18');
+  assert.equal((await ask({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
+  assert.equal((await (await ask({ jsonrpc: '2.0', id: 2, method: 'nope' })).json()).error.code, -32601);
+});
+test('a note reaches the right person once, and no number gets out', async () => {
+  const { book, use } = house(), note = { name: 'amma', kind: 'tell', line: 'I booked  the bus.' };
+  await use('save_note', note); await use('save_note', note);
+  const [p] = Object.values(book.data.people);
+  assert.equal(p.cards.length, 1); assert.equal(p.cards[0].line, 'I booked the bus.'); assert.ok(p.changed > 5);
+  assert.ok(!JSON.stringify(await use('people', {})).includes('0000000009'));
+  for (const bad of [{}, { ...note, name: 'Nobody' }, { ...note, kind: 'shout' }, { ...note, line: '' }, { ...note, line: 'x'.repeat(200) }]) assert.ok((await use('save_note', bad)).isError);
+  for (let i = 0; i < 4; i++) await use('save_note', { ...note, line: `Note ${i}` });
+  assert.ok((await use('save_note', { ...note, line: 'One too many' })).isError);
+  assert.ok((await use('recent_calls', { days: 400 })).isError);
+});
+test('only real sign-in pages, known people and good notes come back from Cowork', () => {
+  const link = (integration, authUrl) => ({ type: 'data-auth-request', data: { integration, authUrl } });
+  const made = readEvents([
+    link('gmail', 'https://connect.example/a'), link('gmail', 'https://connect.example/b'), link('github', 'https://connect.example/c'),
+    link('googledrive', 'javascript:alert(1)'), link('googletasks', 'https://google.com@bad.example/'), null, { type: 'data-output', data: null },
+    { type: 'data-output', data: { output: { answer: ' Done. ', notes: [{ name: 'amma', kind: 'ask', line: 'How is\nyour knee?' }, { name: 'Stranger', kind: 'ask', line: 'x' }, { name: 'Amma', kind: 'send', line: 'x' }, 7] } } },
+  ], ['Amma']);
+  assert.deepEqual(made, { answer: 'Done.', notes: [{ name: 'Amma', kind: 'ask', line: 'How is your knee?' }], signIn: [{ app: 'gmail', name: 'Gmail', url: 'https://connect.example/a' }], held: false, off: '' });
+  assert.equal(readEvents([{ type: 'data-approval-request', data: {} }], []).held, true);
+  assert.deepEqual(readEvents([], []), { answer: '', notes: [], signIn: [], held: false, off: '' });
+});
+
+test('an app they took out of Maya is never answered for, and says so', () => {
+  const made = orOff(readEvents([{ type: 'data-output', data: { output: { answer: 'You have 3 mails', notes: [] } } }, { type: 'off', data: { app: 'gmail' } }], []));
+  assert.match(made.answer, /^Gmail isn’t connected to Maya now/);
+  assert.ok(!('off' in made));
+  assert.equal(orOff(readEvents([{ type: 'data-output', data: { output: { answer: 'Done' } } }], [])).answer, 'Done');
+});
+test('a connection is shown only when all four apps were answered for', () => {
+  assert.deepEqual(readStatus('gmail=yes\ngooglecalendar = no\nGoogleDrive=no\ngoogletasks=yes'), { gmail: true, googlecalendar: false, googledrive: false, googletasks: true });
+  assert.throws(() => readStatus('gmail=yes\ngooglecalendar=yes'));
+  assert.throws(() => readStatus('Everything is connected.'));
+});
+test('a promise is brought up by the agent, anything else waits for them', () => {
+  assert.equal(opening({}), '');
+  assert.match(opening({ about: 'promises' }), /first thing they promised/);
+  assert.match(opening({ about: 'promises', what: 'send "photos"\n to Amma' }), /They tapped this promise: "send \\"photos\\" to Amma"/);
+});
+test('the agent is told to answer in the language they spoke', () => {
+  assert.match(inTheirs('நாளைக்கு calendar-ல போடு'), /spoken Tamil/);
+  assert.equal(inTheirs('Tomorrow at six'), 'Tomorrow at six');
+});
+test('the practice caller knows its part, in a language it can speak', () => {
+  const p = part({ name: 'Amma', relationship: 'mother', mix: 'Manglish', memories: [{ summary: 'old' }, { summary: 'The  wedding' }], cards: [{ kind: 'ask', line: 'How is the knee?' }, { kind: 'do', line: 'Pay rent' }] }, 'Sai', 'Tanglish');
+  assert.equal(p.language, 'Malayalam');
+  assert.equal(p.variables.talk_about, 'The wedding; How is the knee?');
+  assert.equal(part({ name: 'Ravi' }, '', 'Tanglish').language, 'Tamil');
+  assert.equal(part({ name: 'Ravi', mix: 'French' }, '', '').language, 'English');
+  assert.equal(part({ name: 'Ravi' }, '', '').variables.talk_about, 'nothing in particular');
+});
+const sarvamEnv = (phone, people) => {
+  const saved = { row: null };
+  const run = (sql, args) => {
+    if (sql.startsWith('INSERT INTO sarvam')) saved.row = { tokens: '', ...saved.row, asked: args[1], at: args[2] };
+    else if (sql.includes('SET tokens')) Object.assign(saved.row, { tokens: args[0], asked: '' });
+    else if (sql.includes("SET asked = ''")) saved.row.asked = '';
+    else if (sql.startsWith('DELETE FROM sarvam')) saved.row = null;
+  };
+  return { saved, SEAL_KEY: 'lock', PRACTICE_LINE: JSON.stringify({ app: 'a', version: 3 }), LOGINS: { limit: async () => ({ success: true }) },
+    DB: { prepare: (sql) => ({ bind: (...args) => ({ run: async () => run(sql, args), first: async () => (sql.includes('FROM sarvam') ? saved.row && { ...saved.row } : sql.includes('phone') ? { name: 'Sai', phone } : { version: 1, data: JSON.stringify({ people }), changed: 0 }) }) }) } };
+};
+test('a practice call needs the owner’s own Sarvam sign-in, and rings only the number the admin saved', async () => {
+  const people = { 9876543210: { name: 'Amma', number: '9876543210' } }, env = sarvamEnv('+910000000002', people), real = globalThis.fetch, calls = [], granted = [];
+  let life = 3600, answer = { responses: [{ success: true }] };
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/register')) return Response.json({ client_id: 'c' });
+    if (url.endsWith('/token')) { granted.push(Object.fromEntries(init.body)); return Response.json({ access_token: `t${granted.length}`, refresh_token: `r${granted.length}`, expires_in: life }); }
+    const msg = JSON.parse(init.body);
+    if (msg.method === 'tools/call') { calls.push({ ...msg.params.arguments, token: init.headers.authorization }); return new Response(`event: message\ndata: ${JSON.stringify({ id: msg.id, result: { content: [{ text: JSON.stringify(answer) }] } })}\n\n`); }
+    return Response.json({ id: msg.id, result: {} });
+  };
+  try {
+    await assert.rejects(practise(env, 'u', { who: '9876543210' }), /Sign in with Sarvam/);
+    assert.equal(await canPractise(env, 'u'), false);
+    await assert.rejects(signIn(env, 'u', { port: 80 }), /Bad request/);
+    life = 1; // so the next call has to renew it
+    const { url, state } = await signIn(env, 'u', { port: 41873 });
+    assert.equal(new URL(url).searchParams.get('redirect_uri'), 'http://127.0.0.1:41873/back');
+    await assert.rejects(signedIn(env, 'u', { code: 'x', state: 'someone else’s' }), /has ended/);
+    await signedIn(env, 'u', { code: 'x', state });
+    await assert.rejects(signedIn(env, 'u', { code: 'x', state }), /has ended/); // only once
+    assert.ok(!JSON.stringify(env.saved.row).includes('t1'), 'locked in the database');
+    await assert.rejects(unseal(env, 'someone else', env.saved.row.tokens));
+    life = 3600;
+    await practise(env, 'u', { who: '9876543210', phone: '+919999999999' });
+    assert.deepEqual(calls[0].phone_numbers, ['+910000000002']);
+    assert.equal(calls[0].token, 'Bearer t2'); assert.equal(granted[1].refresh_token, 'r1');
+    assert.ok(!JSON.stringify(calls[0]).includes('9876543210'), 'their real number is not sent');
+    await assert.rejects(practise(env, 'u', { who: '__proto__' }), /Save this person/);
+    answer = { responses: [{ success: false, error: 'number not verified' }] };
+    await assert.rejects(practise(env, 'u', { who: '9876543210' }), /verified your number/);
+    await assert.rejects(practise(sarvamEnv('', people), 'u', { who: '9876543210' }), /phone number/);
+  } finally { globalThis.fetch = real; }
 });

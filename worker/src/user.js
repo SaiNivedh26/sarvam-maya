@@ -17,6 +17,7 @@ import { clone } from './voice.js';
 import { jobs as learning } from './loop.js';
 import { notes } from './notes.js';
 import { readPerson } from './talk.js';
+import { Live } from './live.js';
 
 const EMPTY = {
   profile: {}, voices: { use: {}, takes: {}, tuned: {}, main: null }, rhythm: {}, styles: {}, speeds: {}, tones: {}, lessons: [], clips: [],
@@ -33,7 +34,7 @@ export class User extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.id = ctx.id.name ?? ctx.storage.kv.get('id');
-    this.data = {}; this.history = []; this.samples = new Map(); this.call = null; this.inbox = [];
+    this.data = {}; this.history = []; this.samples = new Map(); this.call = null; this.inbox = []; this.live = null;
     this.publish = this.publish.bind(this);
     ctx.blockConcurrencyWhile(async () => {
       for (const k of Object.keys(EMPTY)) this.data[k] = ctx.storage.kv.get(k) ?? structuredClone(EMPTY[k]);
@@ -91,6 +92,7 @@ export class User extends DurableObject {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     try {
       if (path === '/app') return this.appJoins(request);
+      if (path === '/talk') return request.headers.get('upgrade') === 'websocket' ? this.socket('talk', { kind: 'talk' })[1] : new Response(null, { status: 426 });
       if (path.startsWith('/media/')) return this.phoneJoins(path.slice(7));
       if (path === '/voice/merge') return this.answered(url.host);
       const part = /^\/(clone|rhythm|notes)(\/.*)?$/.exec(path);
@@ -138,6 +140,7 @@ export class User extends DurableObject {
 
   // ----- messages -----
   async webSocketMessage(ws, raw) {
+    if (ws.deserializeAttachment().kind === 'talk') return this.talks(ws, raw);
     if (typeof raw !== 'string') return;
     try {
       const msg = JSON.parse(raw);
@@ -145,8 +148,21 @@ export class User extends DurableObject {
       else if (ws.deserializeAttachment().kind === 'phone') { if (msg.event === 'start') this.callStarts(ws, msg.start.streamSid); } else await this.fromApp(ws, msg);
     } catch (e) { this.log('message failed', e); }
   }
-  async webSocketClose(ws) { if (this.call?.ws === ws) await this.callEnds(); }
-  async webSocketError(ws) { if (this.call?.ws === ws) await this.callEnds(); }
+  /** One live talk at a time: a new one ends the last. */
+  talks(ws, raw) {
+    try {
+      if (this.live?.ws !== ws) {
+        // the first message begins it. Anything else is from a talk this space has forgotten
+        if (typeof raw !== 'string' || JSON.parse(raw).type !== 'start') return ws.close(1000);
+        this.live?.finish();
+        this.live = new Live(this, ws);
+      }
+      this.live.message(raw);
+    } catch (e) { this.log('live talk failed', e); }
+  }
+  talkEnds(ws) { if (this.live?.ws === ws) { this.live.close(); this.live = null; } }
+  async webSocketClose(ws) { this.talkEnds(ws); if (this.call?.ws === ws) await this.callEnds(); }
+  async webSocketError(ws) { this.talkEnds(ws); if (this.call?.ws === ws) await this.callEnds(); }
 
   async fromApp(ws, msg) {
     const { session } = ws.deserializeAttachment(), helper = this.call?.helper;

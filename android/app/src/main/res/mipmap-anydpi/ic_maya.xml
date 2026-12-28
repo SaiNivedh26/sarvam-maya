@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/phone_red"/>
+    <foreground android:drawable="@drawable/ic_maya_front"/>
+    <monochrome android:drawable="@drawable/ic_maya_plain"/>
+</adaptive-icon>

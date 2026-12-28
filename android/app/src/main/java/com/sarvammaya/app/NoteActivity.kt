@@ -36,6 +36,7 @@ class NoteActivity : Activity() {
     private var step = Step.ASK
     private var typing = false
     private var clip: ByteArray? = null // kept in memory so a failed upload can be retried
+    private var paper: ByteArray? = null
     private var failed = false
     private val drafts = mutableListOf<Draft>()
 
@@ -50,6 +51,7 @@ class NoteActivity : Activity() {
     private lateinit var typed: EditText
     private lateinit var ask: LinearLayout
     private lateinit var typeBox: LinearLayout
+    private lateinit var photo: Button
     private lateinit var review: LinearLayout
     private lateinit var heard: TextView
     private lateinit var memory: EditText
@@ -91,6 +93,7 @@ class NoteActivity : Activity() {
             typed.gravity = Gravity.TOP
             addView(pill("Write my cards", BLUE, WHITE) {
                 clip = null
+                paper = null
                 if (typed.text.isBlank()) typed.error = "Write a few words first" else if (named()) send()
             }, box(top = 12))
         }
@@ -109,6 +112,13 @@ class NoteActivity : Activity() {
             who.show(known == null)
             addView(who)
             addView(typeBox)
+            photo = pill("Add a photo of a paper", WHITE, BLUE) {
+                if (named()) startActivityForResult(
+                    Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                        .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "application/pdf")), PAPER)
+            }
+            addView(photo, box(top = 18))
+            addView(label("An invitation, a school notice, a report. Maya turns it into things to say, and doesn’t keep the picture.", 15f, GREY, 400), box(top = 6))
             if (known == null) addView(pill("Never ask for this number", WHITE, GREY) {
                 People.save(this@NoteActivity, Friend(number, muted = true))
                 finish()
@@ -186,6 +196,7 @@ class NoteActivity : Activity() {
         retry.show(step == Step.ASK && failed)
         byHand.show(step == Step.ASK && failed)
         type.enable(step == Step.ASK)
+        photo.enable(step == Step.ASK)
         skip.enable(step != Step.RECORDING)
         record.enable(step == Step.ASK || step == Step.RECORDING)
         val busy = step == Step.RECORDING
@@ -226,7 +237,28 @@ class NoteActivity : Activity() {
                 if (closed) return@runOnUiThread
                 step = Step.ASK
                 clip = made
+                paper = null
                 if (made == null) say("Recording failed. Try again, or type it.") else send()
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        val from = data?.data ?: return
+        if (code != PAPER || result != RESULT_OK || step != Step.ASK) return
+        step = Step.WORKING
+        failed = false
+        say("Opening…")
+        thread {
+            val made = runCatching { paperPicture(this, from) }.getOrNull()
+            runOnUiThread {
+                if (closed) return@runOnUiThread
+                step = Step.ASK
+                clip = null
+                paper = made
+                if (made == null) say("That file couldn’t be opened. Try a photo.") else send()
             }
         }
     }
@@ -249,12 +281,14 @@ class NoteActivity : Activity() {
             .addFormDataPart("language", chosenMix().ifEmpty { Server.profile(this, "mix") })
             .addFormDataPart("cards", writeCards(known?.cards.orEmpty().filter { it.kind != "do" }).toString())
         val audio = clip
-        if (audio == null) body.addFormDataPart("text", typed.text.toString().trim())
+        val picture = paper
+        if (picture != null) body.addFormDataPart("paper", "paper.jpg", picture.toRequestBody("image/jpeg".toMediaType()))
+        else if (audio == null) body.addFormDataPart("text", typed.text.toString().trim())
         else body.addFormDataPart("file", "note.wav", audio.toRequestBody("audio/wav".toMediaType()))
         val request = Server.request("/notes").post(body.build()).build()
         step = Step.WORKING
         failed = false
-        say("Maya is writing…")
+        say(if (picture != null) "Maya is reading…" else "Maya is writing…")
         thread {
             val result = runCatching {
                 val reply = JSONObject(String(Server.fetch(request)))
@@ -276,14 +310,14 @@ class NoteActivity : Activity() {
 
     private fun showReview(words: String, made: Memory?, list: List<Card>) {
         step = Step.REVIEW
-        heard.text = if (words.isEmpty()) "" else "Heard: “$words”"
+        heard.text = if (words.isEmpty()) "" else if (paper != null) "The paper says: $words" else "Heard: “$words”"
         heard.show(words.isNotEmpty())
         memory.setText(made?.summary.orEmpty())
         feelings.setSelection(FEELINGS.keys.indexOf(made?.feeling) + 1)
         drafts.clear()
         cards.removeAllViews()
         list.forEach(::addDraft)
-        say(if (words.isNotEmpty() && made == null) "Nothing new to remember this time." else "Check it. Tap a line to change it.")
+        say(if (words.isNotEmpty() && made == null && paper == null) "Nothing new to remember this time." else "Check it. Tap a line to change it.")
     }
 
     private fun addDraft(card: Card) {
@@ -336,6 +370,7 @@ class NoteActivity : Activity() {
     }
 
     companion object {
+        private const val PAPER = 2
         private const val NUMBER = "number"
         private const val MINUTES = "minutes"
         private const val ENDED = "ended"

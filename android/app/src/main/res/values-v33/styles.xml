@@ -1,0 +1,9 @@
+<resources>
+    <style name="Maya" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/evening_sky</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/opening</item>
+        <item name="android:windowSplashScreenAnimationDuration">950</item>
+        <!-- the drawing, however the app is opened -->
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <color name="phone_red">#E93B22</color>
+    <color name="evening_sky">#FF9D6B</color>
+
+    <style name="Maya" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/evening_sky</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/opening</item>
+        <item name="android:windowSplashScreenAnimationDuration">950</item>
+    </style>
+</resources>

@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   hash TEXT PRIMARY KEY, user TEXT NOT NULL, device TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, seen INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user);
+-- the one key a person has given their own assistant. It opens /mcp and nothing else, and only its hash is kept
+CREATE TABLE IF NOT EXISTS links (user TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+-- Google apps a person took out of Maya, so they are never used even while Sarvam still holds the sign-in
+CREATE TABLE IF NOT EXISTS apps_off (user TEXT NOT NULL, app TEXT NOT NULL, PRIMARY KEY (user, app));
+-- a person's sign-in to their own Sarvam account, for practice calls. tokens and asked are locked with SEAL_KEY, which is not in here
+CREATE TABLE IF NOT EXISTS sarvam (user TEXT PRIMARY KEY, tokens TEXT NOT NULL DEFAULT '', asked TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS admin_sessions (hash TEXT PRIMARY KEY, ends INTEGER NOT NULL);
 -- settings brought over from an older Maya, taken in the first time someone signs in
 CREATE TABLE IF NOT EXISTS moving (user TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user, name));

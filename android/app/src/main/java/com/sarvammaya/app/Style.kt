@@ -1,7 +1,10 @@
 package com.sarvammaya.app
 
+import android.animation.ValueAnimator
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Typeface
@@ -9,6 +12,9 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.IBinder
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -26,6 +32,9 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 
 /** Colours, type and controls shared by the screens. */
 const val INK = 0xFF13141C.toInt()
@@ -112,6 +121,22 @@ fun Context.pill(
             setSpan(ImageSpan(icon(icon, color, 22), ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
+}
+
+/** A small button in its own colour, for the end of a row. */
+fun Context.chip(label: String, color: Int, onClick: () -> Unit) = pill(label, color, WHITE, radius = 20, onClick = onClick).apply {
+    textSize = 15f
+    minHeight = dp(40)
+    minimumHeight = dp(40)
+    setPadding(dp(16), 0, dp(16), 0)
+}
+
+/** A heading. What there is to know about it stays behind the i, for whoever wants it. */
+fun Activity.headed(title: String, more: String) = row().apply {
+    addView(label(title, 24f, INK, 700, wide = true), box(0, weight = 1f))
+    addView(iconButton(R.drawable.ic_info, GREY, "About ${title.lowercase()}") {
+        AlertDialog.Builder(this@headed).setTitle(title).setMessage(more).setPositiveButton("OK", null).show()
+    }, box(dp(48), dp(48)))
 }
 
 /** A blue button on the table, with its icon above the label. */
@@ -254,8 +279,16 @@ fun Activity.bars(top: Int, topLight: Boolean, bottom: Int = top, bottomLight: B
     )
 }
 
+/** A page that opens over this one, in this app's own window stack, so Maya can come back to the front by herself. */
+fun Activity.openPage(url: String) = url.startsWith("https://") && runCatching {
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtras(Bundle().apply {
+        putBinder("android.support.customtabs.extra.SESSION", null as IBinder?)
+        putInt("android.support.customtabs.extra.TOOLBAR_COLOR", DAY_SKY)
+    }))
+}.isSuccess
+
 /** A drawing as wide as the screen. Spare height above it is filled with the colour of its sky. */
-class Scene(context: Context, drawing: Int, private val sky: Int) : View(context) {
+open class Scene(context: Context, drawing: Int, private val sky: Int) : View(context) {
     private val art = context.getDrawable(drawing)!!
 
     init {
@@ -273,5 +306,40 @@ class Scene(context: Context, drawing: Int, private val sky: Int) : View(context
         canvas.drawColor(sky)
         art.setBounds(0, height - tall(width), width, height)
         art.draw(canvas)
+    }
+}
+
+/** The incoming call: the receiver jumps in the rhythm of an old bell, twice and then a rest. The phone itself makes the sound. */
+class RingingScene(context: Context) : Scene(context, R.drawable.scene_ringing, NIGHT_SKY) {
+    private val receiver = context.getDrawable(R.drawable.receiver_ringing)!!
+    private val waves = context.getDrawable(R.drawable.ring_waves)!!
+    private val bell = ValueAnimator.ofFloat(0f, 3f).apply {
+        duration = 3000
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = null
+        addUpdateListener { invalidate() }
+    }
+
+    override fun onVisibilityAggregated(seen: Boolean) {
+        super.onVisibilityAggregated(seen)
+        if (seen) bell.start() else bell.cancel()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val now = bell.animatedValue as? Float ?: 0f
+        val ringing = now < 0.6f || now in 0.85f..1.45f
+        val u = width / 390f
+        val top = height - 648 * u
+        val swing = if (ringing) sin(now * 2 * PI.toFloat() * 12) else 0f
+        canvas.save()
+        canvas.translate(0f, top - if (ringing) (5 + 4 * abs(swing)) * u else 0f)
+        canvas.rotate(swing * 2.4f, 195 * u, 444 * u)
+        receiver.setBounds(0, 0, width, (648 * u).toInt())
+        receiver.draw(canvas)
+        canvas.restore()
+        waves.alpha = if (ringing) 255 else 70
+        waves.setBounds(0, top.toInt(), width, height)
+        waves.draw(canvas)
     }
 }

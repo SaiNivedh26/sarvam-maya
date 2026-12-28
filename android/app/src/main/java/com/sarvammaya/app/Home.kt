@@ -3,16 +3,22 @@ package com.sarvammaya.app
 import android.Manifest
 import android.animation.AnimatorSet
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.media.AudioManager
+import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.BounceInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
@@ -25,6 +31,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -37,8 +44,24 @@ private const val DAY = 86_400_000L
 private fun angle(digit: Int) = if (digit == 0) 30f else -30f - 30f * digit
 
 /** The red phone from the drawing, close up, with a dial that works. Numbers stay put and the wheel turns. */
-class DialPhone(context: Context, private val dialled: (Char) -> Unit, private val call: () -> Unit) : FrameLayout(context) {
+class DialPhone(context: Context, private val dialled: (Char) -> Unit, private val call: () -> Unit, private val lifted: () -> Unit) : FrameLayout(context) {
     private val art = context.getDrawable(R.drawable.scene_dial)!!
+    private val receiver = context.getDrawable(R.drawable.receiver)!!
+    private var lift = 0f // how far the receiver is up, in the drawing's own size
+    private var moving: ValueAnimator? = null
+    private val grip = Button(context).apply {
+        background = null
+        setOnClickListener { raise() }
+    }
+
+    /** Waiting to be picked up: the receiver keeps rising a little by itself, and can be pushed up. */
+    var waiting = false
+        set(on) {
+            if (field == on && (moving?.isRunning == true || !on)) return
+            field = on
+            look()
+            if (on) beckon() else settle()
+        }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val print = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = resources.getFont(R.font.anek_latin)
@@ -58,6 +81,7 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
         set(on) {
             field = on
             centre.contentDescription = if (on) "Call" else "Last number"
+            look()
             invalidate()
         }
 
@@ -65,7 +89,81 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
         setWillNotDraw(false)
         keys.forEach(::addView)
         addView(centre)
+        addView(grip)
+        grip.setOnTouchListener(Push())
         ready = false
+    }
+
+    private fun look() {
+        grip.visibility = if (waiting || ready) VISIBLE else GONE // otherwise the page scrolls from here as from anywhere else
+        grip.contentDescription = if (waiting) "Make Maya my phone app" else "Call"
+    }
+
+    private fun move(ms: Long, vararg to: Float, change: ValueAnimator.() -> Unit = {}) {
+        moving?.cancel()
+        moving = ValueAnimator.ofFloat(*to).apply {
+            duration = ms
+            addUpdateListener { lift = it.animatedValue as Float; invalidate() }
+            change()
+            start()
+        }
+    }
+
+    private fun beckon() = move(2600, 0f, 13f, 0f, 7f, 0f, 0f, 0f, 0f) {
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+    }
+
+    private fun settle() {
+        if (lift > 0) move(520, lift, 0f) { interpolator = BounceInterpolator() } else moving?.cancel()
+    }
+
+    /** Stops moving while the screen is away. */
+    fun rest() {
+        moving?.cancel()
+        lift = 0f
+        waiting = false
+        invalidate()
+    }
+
+    /** Picks the receiver up, does what it is for, and puts it back. */
+    fun raise() {
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        move(220, lift, UP) { interpolator = DecelerateInterpolator() }
+        postDelayed({
+            if (waiting) lifted() else if (ready) call()
+        }, 240)
+        postDelayed({ if (waiting) move(520, lift, 0f) { interpolator = BounceInterpolator() } else settle() }, 900)
+        postDelayed({ if (waiting && isShown) beckon() }, 2400)
+    }
+
+    private inner class Push : OnTouchListener {
+        private var from = 0f
+        private var held = 0f
+
+        @SuppressLint("ClickableViewAccessibility") // a tap still clicks, below
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    moving?.cancel()
+                    parent.requestDisallowInterceptTouchEvent(true)
+                    from = e.rawY
+                    held = lift
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    lift = (held + (from - e.rawY) / unit).coerceIn(0f, UP)
+                    invalidate()
+                }
+                MotionEvent.ACTION_UP -> when {
+                    abs(from - e.rawY) < context.dp(6) -> v.performClick()
+                    lift > ENOUGH -> raise()
+                    waiting -> beckon()
+                    else -> settle()
+                }
+                MotionEvent.ACTION_CANCEL -> if (waiting) beckon() else settle()
+            }
+            return true
+        }
     }
 
     private fun key(digit: Int) = Button(context).apply {
@@ -108,6 +206,7 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
         fun exactly(size: Float) = MeasureSpec.makeMeasureSpec(size.toInt(), MeasureSpec.EXACTLY)
         keys.forEach { it.measure(exactly(HOLE * 2 * u), exactly(HOLE * 2 * u)) }
         centre.measure(exactly(CAP * 2 * u), exactly(CAP * 2 * u))
+        grip.measure(exactly(354 * u), exactly(96 * u))
         setMeasuredDimension(wide, (606 * u).toInt())
     }
 
@@ -122,7 +221,9 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
             put(key, X + RING * cos(at).toFloat(), Y + RING * sin(at).toFloat())
         }
         put(centre, X, Y)
+        grip.layout((18 * u).toInt(), (186 * u).toInt(), (18 * u).toInt() + grip.measuredWidth, (186 * u).toInt() + grip.measuredHeight)
         art.setBounds(0, 0, width, height)
+        receiver.setBounds(0, 0, width, height)
         wheel.reset()
         wheel.fillType = Path.FillType.EVEN_ODD
         wheel.addCircle(X, Y, 132f, Path.Direction.CW)
@@ -134,6 +235,11 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
 
     override fun onDraw(canvas: Canvas) {
         art.draw(canvas)
+        canvas.save()
+        canvas.translate(0f, -lift * unit)
+        canvas.rotate(-lift * 0.09f, X * unit, 234 * unit)
+        receiver.draw(canvas)
+        canvas.restore()
         canvas.scale(unit, unit)
         paint.color = 0xFF8E1D12.toInt()
         canvas.drawCircle(X, Y + 3, 143f, paint)
@@ -171,6 +277,56 @@ class DialPhone(context: Context, private val dialled: (Char) -> Unit, private v
         private const val RING = 101f
         private const val HOLE = 25f
         private const val CAP = 46f
+        private const val UP = 84f
+        private const val ENOUGH = 34f
+    }
+}
+
+/** Who is signed in, in a ring that is green while Maya is connected. */
+class Profile(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val print = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = resources.getFont(R.font.anek_latin)
+        fontVariationSettings = "'wght' 700, 'wdth' 100"
+        textAlign = Paint.Align.CENTER
+        color = WHITE
+        textSize = context.dp(19).toFloat()
+    }
+    private var on = false
+    private var letter = ""
+
+    init {
+        isFocusable = true
+    }
+
+    fun show(name: String, connected: Boolean, status: String) {
+        contentDescription = "Profile. Maya: $status"
+        val first = name.trim().take(1).uppercase()
+        if (first == letter && connected == on) return
+        letter = first
+        on = connected
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val x = width / 2f
+        val y = height / 2f
+        val d = context.dp(1).toFloat()
+        paint.style = Paint.Style.FILL
+        paint.color = WHITE
+        canvas.drawCircle(x, y, 21 * d, paint)
+        paint.color = DUSK
+        canvas.drawCircle(x, y, 16 * d, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 3 * d
+        paint.color = if (on) GREEN else LINE
+        canvas.drawCircle(x, y, 19.5f * d, paint)
+        canvas.drawText(letter, x, y + 6.5f * d, print)
+        paint.style = Paint.Style.FILL
+        paint.color = WHITE
+        canvas.drawCircle(x + 14 * d, y + 14 * d, 7 * d, paint)
+        paint.color = if (on) GREEN else LINE
+        canvas.drawCircle(x + 14 * d, y + 14 * d, 5 * d, paint)
     }
 }
 
@@ -228,7 +384,7 @@ class WeekBars(context: Context, private val week: Week) : View(context) {
 }
 
 /** The first screen: a phone to dial with, who has gone quiet, and the way to everything else. */
-class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefault: () -> Unit) {
+class Home(private val activity: Activity, makeDefault: () -> Unit) {
     private val title = activity.label("Sarvam\nMaya", 42f, DUSK, 700, wide = true).apply { setLineSpacing(0f, 0.85f) }
     private val number = activity.label("", 44f, DUSK, 700, wide = true).apply {
         maxLines = 1
@@ -241,10 +397,12 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
         setOnLongClickListener { type(""); true }
     }
     private val typing = activity.row(number.apply { layoutParams = activity.box(0, FILL, 1f) }, erase.apply { layoutParams = activity.box(activity.dp(52), activity.dp(52)) })
-    private val dial = DialPhone(activity, { type((typed + it).take(16)) }, ::callOrRecall)
-    private val roleRow = activity.column()
+    private val dial = DialPhone(activity, { type((typed + it).take(16)) }, ::callOrRecall, makeDefault)
+    private val profile = Profile(activity).apply { setOnClickListener { activity.startActivity(Intent(activity, AccountActivity::class.java)) } }
+    private var isDefault = true
     private val updateRow = activity.column()
     private val week = activity.column()
+    private val plan = YourWeek(activity)
     private var typed = ""
     private var contacts = emptyList<PhoneContact>()
     private var history = emptyList<PastCall>()
@@ -257,7 +415,15 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
             addView(dial, FrameLayout.LayoutParams(FILL, WRAP))
             addView(activity.column().apply {
                 setPadding(activity.dp(22), activity.dp(14), activity.dp(14), 0)
-                addView(topRow(activity.label("", 16f, DUSK), DUSK))
+                addView(activity.row(View(activity).apply { layoutParams = activity.box(0, 1, 1f) }).apply {
+                    addView(activity.pill("Cowork", WHITE, BLUE, radius = 22) { activity.startActivity(Intent(activity, CoworkActivity::class.java)) }.apply {
+                        textSize = 16f
+                        minHeight = activity.dp(44)
+                        minimumHeight = activity.dp(44)
+                        setPadding(activity.dp(18), 0, activity.dp(18), 0)
+                    }, activity.box(WRAP))
+                    addView(profile, activity.box(activity.dp(48), activity.dp(48)).apply { marginStart = activity.dp(8) })
+                })
                 addView(title, activity.box(top = 4))
                 addView(typing, activity.box(height = activity.dp(68), top = 12))
                 addView(hint)
@@ -272,12 +438,9 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
             addView(right, activity.box(0, weight = 1f))
         }
         fun go(name: String, icon: Int, to: Class<*>) = activity.tile(name, icon) { activity.startActivity(Intent(activity, to)) }
-        roleRow.addView(activity.tile("Make Maya my phone app", R.drawable.ic_call, makeDefault))
-        roleRow.addView(edge(), activity.box(height = activity.dp(1)))
         val table = activity.column().apply {
             setBackgroundColor(BLUE)
             addView(updateRow)
-            addView(roleRow)
             addView(pair(go("People", R.drawable.ic_people, PeopleActivity::class.java), go("Recent calls", R.drawable.ic_history, PhoneActivity::class.java)))
             addView(edge(), activity.box(height = activity.dp(1)))
             addView(pair(go("My voice", R.drawable.ic_mic, VoiceActivity::class.java), go("Feedback loop", R.drawable.ic_loop, FeedbackActivity::class.java)))
@@ -305,10 +468,16 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
         val quiet = nudge
         hint.text = when {
             typed.isNotEmpty() -> match?.let { if (personKey(typed) == personKey(it.number)) it.name else "${it.name}?  Tap to use" }.orEmpty()
+            !isDefault -> "Lift to use Maya for calls"
+            hushed() -> "Ringer almost silent. Tap to fix"
             quiet != null -> "${name(quiet)} hasn’t heard from you in ${(System.currentTimeMillis() - quiet.at) / DAY} days"
             else -> ""
         }
-        hint.setOnClickListener { (match?.number ?: nudge?.number?.takeIf { typed.isEmpty() })?.let { type(it.filter { c -> c.isDigit() || c == '+' }) } }
+        hint.setOnClickListener {
+            if (typed.isEmpty() && !isDefault) return@setOnClickListener dial.raise()
+            if (typed.isEmpty() && hushed()) return@setOnClickListener activity.startActivity(Intent(Settings.Panel.ACTION_VOLUME))
+            (match?.number ?: nudge?.number?.takeIf { typed.isEmpty() })?.let { type(it.filter { c -> c.isDigit() || c == '+' }) }
+        }
         hint.isClickable = hint.text.isNotEmpty()
     }
 
@@ -320,8 +489,27 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
         history.firstOrNull { it.number.isNotEmpty() && !Calls.isMaya(it.number) }?.let { type(it.number) }
     }
 
+    fun pause() {
+        plan.stop()
+        dial.rest()
+    }
+
+    /** Green while Maya is connected. */
+    fun connection() = profile.show(Account.name.ifEmpty { Account.email }, Server.connected, Server.status)
+
+    /** Android rings for a call at the phone's own volume, so a call can come and go unheard. */
+    private fun hushed(): Boolean {
+        val sound = activity.getSystemService(AudioManager::class.java)
+        return sound.ringerMode == AudioManager.RINGER_MODE_NORMAL && sound.getStreamVolume(AudioManager.STREAM_RING) <= 1
+    }
+
     fun refresh(isDefault: Boolean) {
-        roleRow.show(!isDefault)
+        this.isDefault = isDefault
+        dial.waiting = !isDefault
+        type(typed)
+        connection()
+        Account.refresh(activity, ::connection)
+        plan.load()
         thread {
             val calls = PhoneBook.calls(activity).filter { !Calls.isMaya(it.number) }
             val people = PhoneBook.contacts(activity)
@@ -348,6 +536,7 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
             week.addView(activity.label("Your week on the phone", 24f, INK, 700, wide = true))
             week.addView(activity.label("See how much you talked, and who you haven’t called in a while. It’s worked out on this phone and never sent anywhere.", 16f, INK, 400), activity.box(top = 6))
             week.addView(activity.pill("Allow call history", BLUE, WHITE) { activity.requestPermissions(PhoneBook.PERMISSIONS, 3) }, activity.box(top = 14))
+            week.addView(plan.view)
             return
         }
         val said = if (seen.total == 0) "A quiet week so far" else
@@ -355,6 +544,7 @@ class Home(private val activity: Activity, topRow: (View, Int) -> View, makeDefa
         week.addView(activity.label(said, 24f, INK, 700, wide = true))
         week.addView(activity.label("Your last seven days, in minutes", 16f, GREY, 400), activity.box(top = 2))
         week.addView(WeekBars(activity, seen), activity.box(top = 14))
+        week.addView(plan.view)
         if (seen.quiet.isEmpty()) return
         week.addView(activity.label("It’s been a while", 24f, INK, 700, wide = true), activity.box(top = 30))
         seen.quiet.forEach { c ->

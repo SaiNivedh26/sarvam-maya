@@ -24,6 +24,12 @@ export const listCalls = (env, user, before) => rows(env.DB.prepare(`SELECT c.id
     avg(l.score) AS score, sum(l.who = 'Maya') AS said, sum(l.verdict <> '') AS checked
   FROM calls c LEFT JOIN lines l ON l.call_id = c.id WHERE c.user = ? AND c.started < ? GROUP BY c.id ORDER BY c.started DESC LIMIT 50`)
   .bind(user, whole(before) || Date.now() + 86_400_000));
+/** The calls since then with their receipts, newest first. Never the words. */
+export const callsSince = async (env, user, then) => (await rows(env.DB.prepare("SELECT id, started, seconds, name, relationship, receipt FROM calls WHERE user = ? AND started >= ? AND name NOT LIKE '% (practice)' ORDER BY started DESC LIMIT 60").bind(user, then)))
+  .map((c) => ({ ...c, receipt: JSON.parse(c.receipt) }));
+/** When the owner last talked with each person. */
+export const lastTalked = (env, user) => rows(env.DB.prepare("SELECT name, relationship, max(started) AS started FROM calls WHERE user = ? AND name <> '' AND name NOT LIKE '% (practice)' GROUP BY name ORDER BY started DESC LIMIT 20").bind(user));
+export const getLine = (env, user, id, n) => env.DB.prepare('SELECT text FROM lines WHERE n = ? AND call_id IN (SELECT id FROM calls WHERE id = ? AND user = ?)').bind(whole(n), id, user).first();
 export async function getCall(env, user, id) {
   const call = await env.DB.prepare('SELECT id, started, seconds, name, relationship, mix, receipt, audio FROM calls WHERE id = ? AND user = ?').bind(id, user).first();
   if (!call) return null;

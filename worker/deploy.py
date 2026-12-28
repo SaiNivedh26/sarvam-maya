@@ -13,6 +13,8 @@ from pathlib import Path
 
 from dotenv import dotenv_values, set_key
 
+from agents import agents
+
 ROOT = Path(__file__).parent.parent
 ENV = ROOT / ".env"
 
@@ -23,9 +25,9 @@ def wrangler(*args: str, **options) -> subprocess.CompletedProcess:
 
 
 def settings() -> dict:
-    """What is in .env, with a strong password and publishing key made the first time."""
+    """What is in .env, with a strong password and keys made the first time."""
     env = dotenv_values(ENV)
-    for name, made in {"maya_admin_user": "admin", "maya_admin_password": secrets.token_urlsafe(18), "maya_publish_key": secrets.token_urlsafe(32)}.items():
+    for name, made in {"maya_admin_user": "admin", "maya_admin_password": secrets.token_urlsafe(18), "maya_publish_key": secrets.token_urlsafe(32), "maya_seal_key": secrets.token_urlsafe(32)}.items():
         if not env.get(name):
             set_key(ENV, name, made)
     env = dotenv_values(ENV)
@@ -36,6 +38,9 @@ def settings() -> dict:
         "SARVAM_KEY": env["sarvam_api_key"], "TWILIO_SID": env["twilio_sid"], "TWILIO_TOKEN": env["twilio_auth_token"],
         "TWILIO_NUMBER": env["twilio_number"].replace(" ", ""), "GOOGLE_CLIENT": client, "ADDRESS": env.get("maya_app_url") or "",
         "ADMIN_USER": env["maya_admin_user"], "ADMIN_PASSWORD": env["maya_admin_password"], "PUBLISH_KEY": env["maya_publish_key"],
+        # practice calls: which of Sarvam's voice agents rings, and the key that locks people's Sarvam sign-ins
+        "PRACTICE_LINE": env.get("maya_practice_line") or "", "SEAL_KEY": env["maya_seal_key"],
+        **agents(env["sarvam_api_key"]),
     }
 
 

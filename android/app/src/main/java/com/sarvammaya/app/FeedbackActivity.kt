@@ -400,8 +400,43 @@ class FeedbackActivity : Activity() {
                 contentDescription = "$text. Tap to hear it"
                 setOnClickListener { jump(l.getInt("at")) }
             }, box(WRAP))
+            if (l.getString("text").any { it.isLetter() && it.code > 0x24F }) addView(english(l.getInt("n")))
             if (maya) addView(correction(l))
         }, box(top = 12))
+    }
+
+    private fun small(text: String, tap: () -> Unit) = pill(text, CREAM, BLUE, onClick = tap).apply {
+        textSize = 15f
+        minHeight = dp(44)
+        minimumHeight = dp(44)
+        setPadding(dp(12), 0, dp(12), 0)
+    }
+
+    /** What the line means, for a language the owner can't read. */
+    private fun english(n: Int): View {
+        lateinit var button: Button
+        button = small("In English") {
+            button.isEnabled = false
+            button.text = "Translating…"
+            Cloud.ask(this, Server.request("/calls/$call/lines/$n/english")) { result ->
+                val words = result.getOrNull()?.optString("english").orEmpty()
+                if (words.isEmpty()) {
+                    button.isEnabled = true
+                    button.text = "Couldn’t translate. Try again"
+                } else {
+                    val place = button.parent as LinearLayout
+                    val at = place.indexOfChild(button)
+                    place.removeView(button)
+                    place.addView(label(words, 16f, INK, 400).apply {
+                        maxWidth = dp(300)
+                        setPadding(dp(16), dp(4), dp(16), dp(4))
+                        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    }, at, box(WRAP))
+                }
+            }
+        }
+        button.layoutParams = box(WRAP)
+        return button
     }
 
     /** Like me, or what the owner would have said. */
@@ -432,12 +467,6 @@ class FeedbackActivity : Activity() {
                     Server.send("learn")
                 }.onFailure { Update.toast(context, "That didn’t save. Try again.") }
             }
-        }
-        fun small(text: String, tap: () -> Unit) = pill(text, CREAM, BLUE, onClick = tap).apply {
-            textSize = 15f
-            minHeight = dp(44)
-            minimumHeight = dp(44)
-            setPadding(dp(12), 0, dp(12), 0)
         }
         if (!l.isNull("score")) buttons.addView(label("${l.getInt("score")} of 5", 14f, GREY, 400))
         buttons.addView(small("Sounds like me") { send("good", "") })

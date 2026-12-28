@@ -63,6 +63,7 @@ object Server {
         .pingInterval(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS) // voice cloning is slow
         .build()
+    private val patient = http.newBuilder().readTimeout(125, TimeUnit.SECONDS).retryOnConnectionFailure(false).build() // adds things, so never sent twice
     private val main = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
 
@@ -72,7 +73,7 @@ object Server {
     fun request(path: String): Request.Builder = Request.Builder().url(BuildConfig.SERVER + path).header("Authorization", "Bearer ${Account.token}")
 
     /** The body of a reply. Throws [Refused] with the server's own words if it said no. */
-    fun fetch(request: Request): ByteArray = http.newCall(request).execute().use { res ->
+    fun fetch(request: Request, slow: Boolean = false): ByteArray = (if (slow) patient else http).newCall(request).execute().use { res ->
         val body = res.body!!.bytes()
         if (!res.isSuccessful) {
             if (request.header("Authorization") == "Bearer ${Account.token}") main.post { Account.refused(res.code) }
@@ -194,10 +195,11 @@ object Server {
     /** Tells Maya who she is about to talk to, never their number. The server forgets it after the call. */
     fun sendPerson(context: Context) {
         val number = CallService.instance?.talkingTo.orEmpty()
-        val friend = People.find(context, number) ?: Friend("", PhoneBook.nameOf(context, number).orEmpty())
+        val practice = Practice.person(context, number)
+        val friend = practice ?: People.find(context, number) ?: Friend("", PhoneBook.nameOf(context, number).orEmpty())
         val mix = friend.mix.ifEmpty { profile(context, "mix") }
         socket?.send(
-            JSONObject().put("type", "person").put("call", Join.callId).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship).put("calls", friend.calls)
+            JSONObject().put("type", "person").put("call", Join.callId).put("practice", practice != null).put("mix", mix).put("examples", exampleText(context, mix)).put("name", friend.name).put("relationship", friend.relationship).put("calls", friend.calls)
                 .put("memories", writeMemories(friend.memories.takeLast(6)))
                 .put("cards", writeCards(friend.cards.filter { it.id !in People.ticked && it.kind != "do" })).toString()
         )

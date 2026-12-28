@@ -140,7 +140,7 @@ object People {
 
     /** The name saved for a number, or the number itself. */
     fun nameOf(context: Context, number: String): String =
-        find(context, number)?.name?.ifEmpty { null } ?: PhoneBook.nameOf(context, number) ?: shown(number)
+        Practice.person(context, number)?.let { "${it.name} (practice)" } ?: find(context, number)?.name?.ifEmpty { null } ?: PhoneBook.nameOf(context, number) ?: shown(number)
 
     fun save(context: Context, friend: Friend) {
         loaded(context)[personKey(friend.number) ?: return] = friend.copy(changed = System.currentTimeMillis())
