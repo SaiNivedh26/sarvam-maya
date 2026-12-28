@@ -46,6 +46,9 @@ class CallService : InCallService() {
     private fun afterTalk() {
         val number = talkingTo ?: return
         talkingTo = null
+        if (Practice.person(this, number) != null) { // nothing to keep about them. How Maya did is what matters
+            return startActivity(Intent(this, FeedbackActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         val now = System.currentTimeMillis()
         val muted = People.find(this, number)?.muted == true
         if (!muted) People.finishCall(this, number, now)

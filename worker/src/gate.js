@@ -1,4 +1,5 @@
 /** Who may come in: Google says who someone is, and the admin's list says whether they may use Maya. */
+import { canPractise } from './practice.js';
 import { Refused } from './store.js';
 
 export const NO_ACCESS = 'You don’t have access to use this app. Contact the admin.';
@@ -46,7 +47,7 @@ export async function signIn(env, { access_token, device }) {
 }
 export async function profile(env, id) {
   const u = await env.DB.prepare('SELECT name, email, phone FROM users WHERE id = ?').bind(id).first();
-  return { name: u.name, email: u.email, phone: u.phone, maya: env.TWILIO_NUMBER };
+  return { name: u.name, email: u.email, phone: u.phone, maya: env.TWILIO_NUMBER, practice: await canPractise(env, id) };
 }
 /** The person behind a request, checked against the list every time, so a block works at once. */
 export async function whoIs(env, request) {

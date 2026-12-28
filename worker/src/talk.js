@@ -204,7 +204,7 @@ export function readPerson(msg) {
   const items = (key) => (Array.isArray(msg[key]) ? msg[key].filter(isObject) : []), cards = items('cards').slice(0, 5);
   return {
     name: clean(msg.name, 60), relationship: clean(msg.relationship, 80), calls: clean(msg.calls, 30), mix: clean(msg.mix, 80),
-    examples: String(msg.examples ?? '').slice(0, 2500), call: /^[0-9a-f-]{36}$/.test(msg.call) ? msg.call : '',
+    examples: String(msg.examples ?? '').slice(0, 2500), call: /^[0-9a-f-]{36}$/.test(msg.call) ? msg.call : '', practice: msg.practice === true,
     memories: items('memories').slice(-6).map((m) => `${clean(m.date, 10)}: ${clean(m.summary, 300)}${m.feeling in W.FEELINGS ? ` They seemed ${m.feeling}.` : ''}`),
     cards: cards.map((c) => `${c.kind === 'ask' ? 'Ask' : 'Tell'}: ${clean(c.line, 160)}`),
     // the same cards whole, for the receipt to keep the ones not talked about

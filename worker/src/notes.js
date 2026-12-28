@@ -2,7 +2,7 @@
 import * as W from './words.js';
 import * as sarvam from './sarvam.js';
 import { isObject, objectIn, today } from './talk.js';
-import { Refused } from './store.js';
+import { Refused, getBook } from './store.js';
 
 const MOST_CARDS = 5;
 
@@ -25,9 +25,29 @@ export function readReply(reply, open, day) {
   return { memory: summary ? { date: day, summary, feeling: memory.feeling in W.FEELINGS ? memory.feeling : '' } : null, cards: cards.slice(0, MOST_CARDS) };
 }
 
+/** What a paper said, in lines a person can check. '' when it said nothing. */
+export function paperText(made) {
+  if (!isObject(made)) return '';
+  const one = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 200) : ''), many = (v) => (Array.isArray(v) ? v.map(one).filter(Boolean).slice(0, 6).join('; ') : '');
+  const parts = [one(made.date) && `date: ${one(made.date)}`, one(made.place) && `place: ${one(made.place)}`, many(made.people) && `people: ${many(made.people)}`, many(made.facts), many(made.todo) && `to do: ${many(made.todo)}`].filter(Boolean);
+  return parts.length ? `${one(made.kind) || 'A paper'}. ${parts.join('. ')}`.slice(0, 1500) : '';
+}
+/** The names a note is likely to have, so they are spelled the owner's way. */
+async function names(me, name) {
+  const { data } = await getBook(me.env, me.id);
+  return [...new Set([name, ...Object.values(data?.people ?? {}).flatMap((p) => [p?.name, p?.calls])].map((n) => String(n ?? '').trim().slice(0, 40)).filter(Boolean))].slice(0, 40);
+}
+async function hear(me, clip, name) {
+  try {
+    const said = await sarvam.dictate(me, clip, await names(me, name));
+    if (said) return said;
+  } catch (e) { me.log('dictate failed', e); }
+  return sarvam.transcribe(me, clip, 'codemix', 'unknown'); // word for word, umms and all
+}
+
 export async function notes(me, form) {
-  const get = (k) => String(form.get(k) ?? ''), file = form.get('file'), typed = get('text').trim();
-  if (Boolean(typed) === file instanceof Blob) throw new Refused(400, 'Send a recording or text');
+  const get = (k) => String(form.get(k) ?? ''), file = form.get('file'), paper = form.get('paper'), typed = get('text').trim();
+  if ([Boolean(typed), file instanceof Blob, paper instanceof Blob].filter(Boolean).length !== 1) throw new Refused(400, 'Send a recording, a picture or text');
   let open;
   try {
     open = JSON.parse(get('cards') || '[]').slice(0, MOST_CARDS).map((c) => Object.fromEntries(['id', 'kind', 'line', 'about', 'created'].map((k) => {
@@ -37,11 +57,16 @@ export async function notes(me, form) {
   } catch { throw new Refused(400, 'Bad cards'); }
   let heard = typed.slice(0, 2000);
   try {
-    if (file instanceof Blob) heard = await sarvam.transcribe(me, new Uint8Array(await file.slice(0, 2_000_000).arrayBuffer()), 'codemix', 'unknown');
+    if (file instanceof Blob) heard = await hear(me, new Uint8Array(await file.slice(0, 2_000_000).arrayBuffer()), get('name'));
+    if (paper instanceof Blob) {
+      if (paper.size > 5_000_000) throw new Refused(413, 'That picture is too large.');
+      heard = paperText(await sarvam.readPaper(me, await paper.arrayBuffer(), W.PAPER));
+      if (!heard) throw new Refused(422, 'I couldn’t read that. Try a clearer photo.');
+    }
     if (!heard) throw new Refused(422, "I couldn't hear that. Try again, or type it.");
     const reply = await sarvam.chat(me, [{ role: 'system', content: W.NOTES }, {
       role: 'user', content: `${calendar()}\nThe person: ${get('name').slice(0, 60) || 'not said'}, ${get('relationship').slice(0, 80) || 'not said'}\n`
-        + `Write each line in: ${lineLanguage(get('language'))}, using English letters\nOpen cards: ${JSON.stringify(open)}\n\nMy note:\n${heard}`,
+        + `Write each line in: ${lineLanguage(get('language'))}, using English letters\nOpen cards: ${JSON.stringify(open)}\n\n${paper ? 'What a paper says that I want to bring up with them. It is not a call, so the memory is only what the paper says, and feeling is ""' : 'My note'}:\n${heard}`,
     }], { model: W.READER, max: 900, temperature: 0.2 });
     return { heard, ...readReply(reply, open, today().iso) };
   } catch (e) {

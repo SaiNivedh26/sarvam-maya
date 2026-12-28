@@ -6,9 +6,12 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.os.Process
+import android.os.SystemClock
 import android.telecom.Call
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
@@ -17,6 +20,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Space
 import android.widget.TextView
+
+private const val OPENING_MS = 950L
 
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
@@ -63,7 +68,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        home = Home(this, ::topRow) { startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1) }
+        home = Home(this) { startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 1) }
         ringing = ringingScreen()
         talking = talkingScreen()
         root = FrameLayout(this).apply {
@@ -71,9 +76,22 @@ class MainActivity : Activity() {
             listOf(home.view, ringing, talking).forEach { addView(it, FrameLayout.LayoutParams(FILL, FILL)) }
         }
         setContentView(root)
+        if (state == null && intent.action == Intent.ACTION_MAIN) letItTurn()
 
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         handle(intent)
+    }
+
+    /** On a cold start, keeps the opening screen until its dial has gone round once. A call never waits for it. */
+    private fun letItTurn() {
+        val until = Process.getStartUptimeMillis() + OPENING_MS
+        root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (Calls.state() == null && SystemClock.uptimeMillis() < until) return false
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -102,6 +120,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         leaving = false
         Calls.onChange = {}
+        home.pause()
         super.onPause()
     }
 
@@ -125,7 +144,7 @@ class MainActivity : Activity() {
             paint(R.drawable.ic_call, GREEN, WHITE, WHITE, 92)
         }
         val scene = FrameLayout(this).apply {
-            addView(Scene(this@MainActivity, R.drawable.scene_ringing, NIGHT_SKY), FrameLayout.LayoutParams(FILL, FILL))
+            addView(RingingScene(this@MainActivity), FrameLayout.LayoutParams(FILL, FILL))
             addView(column().apply {
                 setPadding(dp(22), dp(22), dp(22), 0)
                 addView(topRow(Space(this@MainActivity)))
@@ -269,6 +288,7 @@ class MainActivity : Activity() {
         ringing.show(isRinging)
         talking.show(inCall && !isRinging)
         chips.forEach { it.text = "Maya: ${Server.status}" }
+        home.connection()
         if (!inCall) {
             // calls always work, but the rest is for people the admin allows
             if (!Account.ready && !leaving) SignInActivity.open(this).also { leaving = true }

@@ -63,8 +63,5 @@
     </group>
     <group android:pivotX="132" android:pivotY="268" android:scaleX="1.78" android:scaleY="1.36" android:translateX="63" android:translateY="-78">
     <path android:pathData="M100 334l-6-20h14l5 9h38l5-9h14l-6 20z" android:fillColor="#8E1D12" />
-    <path android:pathData="M34 326c-8-40 24-58 98-58s106 18 98 58c-1 5-4 7-9 7h-38c-5 0-8-2-9-7-3-15-12-21-42-21s-39 6-42 21c-1 5-4 7-9 7H43c-5 0-8-2-9-7z" android:fillColor="#E93A22" />
-    <path android:pathData="M46 302c8-20 34-27 86-27s78 7 86 27c-14-11-40-15-86-15s-72 4-86 15z" android:fillColor="#FF7A5E" />
-    <path android:pathData="M33 318c0 3 0 5 1 8 1 5 4 7 9 7h38c5 0 8-2 9-7l2-8zM231 318c0 3 0 5-1 8-1 5-4 7-9 7h-38c-5 0-8-2-9-7l-2-8z" android:fillColor="#BE2A15" />
     </group>
 </vector>

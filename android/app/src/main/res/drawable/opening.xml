@@ -1,0 +1,62 @@
+<!-- The opening screen: the dial goes round while the tea steams. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:pathData="M18.50,54.00a35.5,35.5 0 1,1 71.0,0a35.5,35.5 0 1,1 -71.0,0z" android:fillColor="#E93B22"/>
+            <group android:name="wheel" android:pivotX="54" android:pivotY="54">
+                <path android:pathData="M21.00,54.00a33,33 0 1,1 66,0a33,33 0 1,1 -66,0z" android:fillColor="#FFF1C9"/>
+                <path android:pathData="M64.70,30.10a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M50.90,26.40a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M37.10,30.10a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M27.00,40.20a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M23.30,54.00a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M27.00,67.80a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M37.10,77.90a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M50.90,81.60a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M64.70,77.90a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+                <path android:pathData="M74.80,67.80a3.1,3.1 0 1,1 6.2,0a3.1,3.1 0 1,1 -6.2,0z" android:fillColor="#8E1D12"/>
+            </group>
+            <path android:pathData="M31.80,54.00a22.2,22.2 0 1,1 44.4,0a22.2,22.2 0 1,1 -44.4,0z" android:fillColor="#5B1F4E"/>
+            <group android:pivotX="54" android:pivotY="53" android:scaleX="1.32" android:scaleY="1.32">
+    <path android:pathData="M46.2,48.6H61.8L59.9,66.4H48.1Z" android:fillColor="#FFF1C9"/>
+            <path android:pathData="M47.7,52.4H60.3L58.9,65.2H49.1Z" android:fillColor="#B5652F"/>
+            <path android:pathData="M47.7,52.4H60.3L60.1,54.2H47.9Z" android:fillColor="#DB9459"/>
+            <path android:pathData="M50.6,51h0.9l0.4,14.2h-0.9z" android:fillColor="#8A3F16"/>
+            <path android:pathData="M53.6,51h0.9v14.2h-0.9z" android:fillColor="#8A3F16"/>
+            <path android:pathData="M56.6,51h0.9l-0.5,14.2h-0.9z" android:fillColor="#8A3F16"/>
+            <group android:name="rise">
+                <path android:name="a" android:pathData="M50.6,46.2c-2.2,-2.2 1.6,-3.6 -0.2,-7.2" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+                <path android:name="b" android:pathData="M57.2,46.2c-2.2,-2.2 1.6,-3.6 -0.2,-7.2" android:strokeColor="#FFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+            </group>
+    </group>
+</vector>
+    </aapt:attr>
+    <target android:name="wheel">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="rotation" android:valueFrom="0" android:valueTo="360" android:valueType="floatType" android:duration="950" android:startOffset="0" android:repeatCount="infinite" android:interpolator="@android:interpolator/accelerate_decelerate"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="rise">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="translateY" android:valueFrom="2.5" android:valueTo="-1.5" android:valueType="floatType" android:duration="950" android:startOffset="0" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/accelerate_decelerate"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="a">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="trimPathStart" android:valueFrom="1" android:valueTo="0" android:valueType="floatType" android:duration="520" android:startOffset="60" android:interpolator="@android:interpolator/decelerate_quad"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="b">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="trimPathStart" android:valueFrom="1" android:valueTo="0" android:valueType="floatType" android:duration="520" android:startOffset="260" android:interpolator="@android:interpolator/decelerate_quad"/>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

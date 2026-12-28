@@ -9,7 +9,7 @@
 import * as W from './words.js';
 import * as store from './store.js';
 import * as style from './style.js';
-import { ask } from './sarvam.js';
+import { ask, decide } from './sarvam.js';
 import { alike, fill, isAscii, isObject, language, objectIn, speakAs, words } from './talk.js';
 import { aFewAtATime } from './delivery.js';
 import { answer } from './reply.js';
@@ -19,7 +19,10 @@ const SEEN_ENOUGH = 2; // a word swap must turn up more than once
 const BATCH = 3; // rewrites tested together: one alone changes too little to measure
 const MOST_TESTED = 4;
 
-export const agrees = async (me, prompt, content, model) => (await ask(me, prompt, content, 5, model)).trim().toLowerCase().startsWith('yes');
+/** Yes or no, from the model made for deciding. The clear cases come back near 0 or 1, so the middle is a safe line. */
+export const agrees = async (me, question, about) => await decide(me, about, question) > 0.5;
+/** The same from a chat model, for a second opinion. */
+const saysYes = async (me, question, model) => (await ask(me, `${question} Reply with only yes or no.`, 'Yes or no?', 5, model)).trim().toLowerCase().startsWith('yes');
 /** What the other person said last before line [n]. */
 const before = (lines, n) => lines.slice(0, n).findLast((l) => l.who !== 'Maya')?.text ?? '';
 /** Whether that many wins would come up by luck less than once in 20 tries. 5 to 3 is luck; 7 to 1 isn't. */
@@ -61,7 +64,7 @@ export const jobs = {
       if (alike(made.better.toLowerCase(), them.toLowerCase()) > 0.65 || style.isBookish(me, made.better, mix)) made.better = '';
       made.words = made.words.filter(([, b]) => !style.isBookish(me, b, mix));
       // the grader sometimes answers with a different line altogether, so another model checks the meaning
-      const same = made.better && them && await agrees(me, W.SAME, `They said: ${them}\nA: ${line.text}\nB: ${made.better}`, W.READER);
+      const same = made.better && them && await agrees(me, W.SAME, `They said: ${them}\nA: ${line.text}\nB: ${made.better}`);
       return { n: line.n, them, same, ...made };
     }))).filter(isObject).filter((g) => g.score);
     await store.saveScores(me.env, me.id, call, grades);
@@ -86,7 +89,7 @@ export const jobs = {
     const waiting = (await me.refresh()).filter((l) => l.status === 'waiting' && language(l.mix));
     for (const l of waiting.filter((w) => w.kind === 'swap' && w.seen >= SEEN_ENOUGH).slice(0, MOST_TESTED)) {
       const prompt = fill(W.SWAP, { name: language(l.mix), before: l.before, after: l.after });
-      const yes = (await Promise.all([W.GRADER, W.MODEL, W.READER].map((m) => agrees(me, prompt, 'Yes or no?', m)))).filter(Boolean).length;
+      const yes = (await Promise.all([agrees(me, prompt, `${l.before} → ${l.after}`), saysYes(me, prompt, W.GRADER), saysYes(me, prompt, W.READER)])).filter(Boolean).length;
       await store.judgeLesson(env, id, l.id, yes >= 2 ? 'suggested' : 'rejected', yes, 3 - yes); // the owner still has the last word on it
     }
     for (const name of new Set(waiting.map((l) => language(l.mix)))) {

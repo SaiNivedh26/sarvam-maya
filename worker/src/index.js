@@ -6,6 +6,11 @@ import * as store from './store.js';
 import { isSigned } from './twilio.js';
 import { profile, same, signIn, whoIs } from './gate.js';
 import { admin } from './admin.js';
+import { connect, dropLink, getLink, makeLink } from './connect.js';
+import { translate } from './sarvam.js';
+import { week, weekAloud } from './week.js';
+import { apps, cowork, dropApp, keepNote, signIn as signInTo } from './cowork.js';
+import { practise, signIn as signInToSarvam, signOut, signedIn } from './practice.js';
 import { download } from './pages.js';
 export { User } from './user.js';
 
@@ -29,6 +34,15 @@ async function apk(env, code, name) {
   return file ? new Response(file.body, { headers: { 'content-type': 'application/vnd.android.package-archive', 'content-length': file.size, 'content-disposition': `attachment; filename="maya-${name}.apk"` } }) : nothing();
 }
 
+/** Something Sarvam does for this person outside a call. */
+async function made(env, user, work) {
+  try { return await work({ env, id: user, log: (what, e) => console.log(what, e?.name ?? '') }); } catch (e) {
+    if (e instanceof store.Refused) throw e;
+    console.log('sarvam', e.name, String(e.message).slice(0, 120));
+    throw new store.Refused(502, 'Maya couldn’t do that just now. Try again.');
+  }
+}
+
 /** What a signed-in phone may ask, always about its own person. */
 const routes = [
   ['GET', '/me', ({ env, user }) => profile(env, user)],
@@ -43,6 +57,24 @@ const routes = [
     return file ? new Response(file.body, { headers: { 'content-type': 'audio/wav', 'content-length': file.size } }) : nothing();
   }],
   ['POST', `/calls/${ID}/lines/(\\d{1,3})`, async ({ env, user, parts, request }) => ok(store.correct(env, user, parts[0], parts[1], await body(request)))],
+  ['GET', `/calls/${ID}/lines/(\\d{1,3})/english`, async ({ env, user, parts }) => {
+    const line = await store.getLine(env, user, parts[0], parts[1]);
+    return line ? { english: await made(env, user, (me) => translate(me, line.text)) } : nothing();
+  }],
+  ['GET', '/week', ({ env, user }) => made(env, user, week)],
+  ['GET', '/week/audio', ({ env, user }) => made(env, user, weekAloud)],
+  ['POST', '/cowork', async ({ env, user, request, wait }) => { const { text } = await body(request); return wait(made(env, user, (me) => cowork(me, text))); }],
+  ['POST', '/cowork/signin', async ({ env, user, request, wait }) => { const { app } = await body(request); return wait(made(env, user, (me) => signInTo(me, app))); }],
+  ['GET', '/cowork/apps', ({ env, user, wait }) => wait(made(env, user, apps))],
+  ['DELETE', '/cowork/apps/([a-z]{1,20})', ({ env, user, parts }) => ok(dropApp(env, user, parts[0]))],
+  ['POST', '/practice', async ({ env, user, request }) => practise(env, user, await body(request))],
+  ['POST', '/sarvam/signin', async ({ env, user, request }) => signInToSarvam(env, user, await body(request))],
+  ['POST', '/sarvam/back', async ({ env, user, request }) => signedIn(env, user, await body(request))],
+  ['DELETE', '/sarvam', ({ env, user }) => ok(signOut(env, user))],
+  ['POST', '/cowork/note', async ({ env, user, request }) => keepNote(env, user, await body(request))],
+  ['GET', '/link', ({ env, user }) => getLink(env, user)],
+  ['POST', '/link', ({ env, user }) => makeLink(env, user)],
+  ['DELETE', '/link', ({ env, user }) => ok(dropLink(env, user))],
   ['GET', '/lessons', async ({ env, user }) => ({ lessons: await store.listLessons(env, user) })],
   ['POST', `/lessons/${ID}`, async ({ env, user, parts, request }) => {
     const { status } = await body(request);
@@ -58,7 +90,7 @@ const routes = [
   ['PUT', '/answers', async ({ env, user, request }) => ok(store.saveAnswers(env, user, await body(request)))],
   ['GET', '/stats', ({ env, user }) => store.stats(env, user)],
 ].map(([method, path, run]) => ({ method, path: new RegExp(`^${path}$`), run }));
-const LIVE = /^\/(app$|clone(\/|$)|rhythm(\/|$)|notes$)/; // answered by the person's own space
+const LIVE = /^\/(app$|talk$|clone(\/|$)|rhythm(\/|$)|notes$)/; // answered by the person's own space
 
 async function publish(env, request, url, code) {
   const sha256 = url.searchParams.get('sha256') ?? '';
@@ -69,7 +101,7 @@ async function publish(env, request, url, code) {
   return { ok: true };
 }
 
-async function answer(request, env) {
+async function answer(request, env, ctx) {
   const url = new URL(request.url), path = url.pathname, { method } = request, ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
   const strangers = async () => { if (!(await env.STRANGERS.limit({ key: ip })).success) throw new store.Refused(429, 'Too many tries. Wait a minute.'); };
 
@@ -100,6 +132,13 @@ async function answer(request, env) {
     return await same(request.headers.get('authorization'), env.PUBLISH_KEY && `Bearer ${env.PUBLISH_KEY}`) ? publish(env, request, url, release[1]) : nothing();
   }
 
+  if (path === '/mcp') {
+    const reply = await connect(env, request);
+    if (reply) return reply;
+    await strangers();
+    return Response.json({ error: 'A key from the Maya app is needed.' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+  }
+
   const who = await whoIs(env, request);
   if (!who) { await strangers(); return request.headers.has('authorization') ? Response.json({ detail: 'Sign in again.' }, { status: 401 }) : nothing(); }
   if (LIVE.test(path)) {
@@ -108,18 +147,19 @@ async function answer(request, env) {
     inside.headers.delete('authorization');
     return env.USERS.getByName(who.id).fetch(inside);
   }
+  const wait = (work) => { ctx.waitUntil(work.catch(() => {})); return work; }; // tidies up even if the phone hangs up
   for (const route of routes) {
     const found = route.method === method && route.path.exec(path);
-    if (found) return route.run({ env, request, url, user: who.id, session: who.session, parts: found.slice(1) });
+    if (found) return route.run({ env, request, url, user: who.id, session: who.session, parts: found.slice(1), wait });
   }
   return nothing();
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     let made;
     try {
-      made = await answer(request, env) ?? nothing();
+      made = await answer(request, env, ctx) ?? nothing();
       if (!(made instanceof Response)) made = Response.json(made);
     } catch (e) {
       if (!(e instanceof store.Refused)) console.log(request.method, new URL(request.url).pathname.split('/')[1], e.name, String(e.message).slice(0, 120));

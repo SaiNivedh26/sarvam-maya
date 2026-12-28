@@ -4,6 +4,7 @@ import * as sound from './sound.js';
 import * as store from './store.js';
 import { ask } from './sarvam.js';
 import { agrees } from './loop.js';
+import { PRACTICE } from './practice.js';
 import { calendar, lineLanguage, readReply } from './notes.js';
 import { isObject, objectIn, today } from './talk.js';
 
@@ -86,7 +87,7 @@ export async function finish(me, rec, steps = []) {
   if (!rec.lines.length) return;
   try { found = measure(rec); } catch (e) { me.log('measuring failed', e); }
   await store.saveCall(me.env, me.id, {
-    id: rec.id, started: rec.started, seconds: Math.floor(rec.now / 1000), mix: rec.mix, name: rec.person.name, relationship: rec.person.relationship,
+    id: rec.id, started: rec.started, seconds: Math.floor(rec.now / 1000), mix: rec.mix, name: rec.person.practice ? `${rec.person.name.slice(0, 48)}${PRACTICE}` : rec.person.name, relationship: rec.person.relationship,
     receipt: { ...receipt, ...found, steps: steps.slice(0, 40) }, lines: rec.lines,
   }, sound.ulawWav(sound.mix(rec.theirs.bytes, rec.mine.bytes)));
   await me.job({ do: 'grade', call: rec.id, examples: rec.person.examples });
@@ -95,7 +96,7 @@ export async function finish(me, rec, steps = []) {
 /** Act on what the call showed, and tell the owner what changed. */
 async function improve(me, rec, found) {
   const said = rec.lines.slice(-120).map((l) => `${l.who === 'Maya' ? 'Me' : 'Them'}: ${l.text}`).join('\n');
-  if (!(found.range !== null && found.range < TOO_FLAT) && !(await agrees(me, W.UNEASY, said, W.GRADER))) return;
+  if (!(found.range !== null && found.range < TOO_FLAT) && !(await agrees(me, W.UNEASY, said))) return;
   const now = me.data.voices.tuned[me.voice(rec.mix)?.take] ?? {};
   // one step livelier for everyday talk, never past the liveliest version of the owner's own recording
   const higher = Object.values(now).filter((m) => m.range > (now.everyday?.range ?? 99) + 0.3).sort((a, b) => a.range - b.range)[0];

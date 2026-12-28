@@ -65,7 +65,7 @@ const routes = {
     await env.USERS.getByName(id).erase();
     await env.DB.batch([
       env.DB.prepare('DELETE FROM lines WHERE call_id IN (SELECT id FROM calls WHERE user = ?)').bind(id),
-      ...['calls', 'lessons', 'answers', 'changes', 'ratings', 'books', 'moving'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)),
+      ...['calls', 'lessons', 'answers', 'changes', 'ratings', 'books', 'moving', 'links', 'apps_off', 'sarvam'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)),
       env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id),
     ]);
     return { ok: true };
