@@ -20,6 +20,7 @@
 <section class="thread">
   <div class="pin">
     <div class="sun" aria-hidden="true"></div>
+    <svg class="land" viewBox="0 0 1440 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#far"/><use href="#mid"/><use href="#near"/></svg>
     <canvas aria-hidden="true"></canvas>
     <svg class="handset" viewBox="0 0 70 200" aria-hidden="true"><g transform="translate(335 -32) rotate(90)"><path d="M34 326c-8-40 24-58 98-58s106 18 98 58c-1 5-4 7-9 7h-38c-5 0-8-2-9-7-3-15-12-21-42-21s-39 6-42 21c-1 5-4 7-9 7H43c-5 0-8-2-9-7z" fill="#c8452f"/><path d="M46 302c8-20 34-27 86-27s78 7 86 27c-14-11-40-15-86-15s-72 4-86 15z" fill="#e07f69"/><path d="M33 318c0 3 0 5 1 8 1 5 4 7 9 7h38c5 0 8-2 9-7l2-8zM231 318c0 3 0 5-1 8-1 5-4 7-9 7h-38c-5 0-8-2-9-7l-2-8z" fill="#a33524"/></g></svg>
     <header class="wrap"><span class="name">Sarvam Maya</span><a class="chip" href="#stage">Try a call</a></header>
@@ -43,9 +44,9 @@
     <symbol id="palm" viewBox="290 190 95 185" overflow="visible"><path d="M347.65 372Q349.2 301.0 335.825 230h4.35Q352.2 301.0 357.8 372z M338.0 230.0Q316.5 218.2 294.9 238.5Q316.5 231.3 338.0 230.0z M338.0 230.0Q317.3 204.8 296.6 225.1Q317.3 217.9 338.0 230.0z M338.0 230.0Q328.5 195.9 318.9 216.2Q328.5 208.9 338.0 230.0z M338.0 230.0Q344.9 194.1 351.9 214.4Q344.9 207.2 338.0 230.0z M338.0 230.0Q357.6 202.2 377.2 222.5Q357.6 215.2 338.0 230.0z M338.0 230.0Q359.5 218.2 381.1 238.5Q359.5 231.3 338.0 230.0z M338.0 230.0Q354.4 231.7 370.7 252.0Q354.4 244.7 338.0 230.0z M338.0 230.0Q321.6 231.7 305.3 252.0Q321.6 244.7 338.0 230.0z"/></symbol>
     
     
-    <path class="far" d="M0 470C180 400 330 410 480 462C660 396 850 390 1010 452C1160 380 1320 390 1440 440V700H0z"/>
-    <path class="mid" d="M0 560C220 500 420 520 640 556C900 500 1180 506 1440 560V700H0z"/>
-    <g class="near"><use href="#palm" x="790" y="446" width="92" height="180"/><use href="#palm" x="872" y="488" width="70" height="136"/><use href="#palm" x="1330" y="386" width="130" height="250"/>
+    <path id="far" class="far" d="M0 470C180 400 330 410 480 462C660 396 850 390 1010 452C1160 380 1320 390 1440 440V700H0z"/>
+    <path id="mid" class="mid" d="M0 560C220 500 420 520 640 556C900 500 1180 506 1440 560V700H0z"/>
+    <g id="near" class="near"><use href="#palm" x="790" y="446" width="92" height="180"/><use href="#palm" x="872" y="488" width="70" height="136"/><use href="#palm" x="1330" y="386" width="130" height="250"/>
     <path d="M0 632C320 604 980 604 1440 632V700H0z"/></g>
     
   </svg>
@@ -95,7 +96,7 @@
       <svg viewBox="0 200 390 410">
         <ellipse cx="195" cy="594" rx="215" ry="13" fill="#d3ae84"/>
         <g class="cord" fill="none" stroke="#762319" stroke-width="6"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/><g stroke="#c8452f" stroke-width="3.5"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/></g></g>
-        <clipPath id="body"><path d="M12 592C12 440 52 306 104 252H286C338 306 378 440 378 592Z"/></clipPath>
+        <g id="set"><clipPath id="body"><path d="M12 592C12 440 52 306 104 252H286C338 306 378 440 378 592Z"/></clipPath>
         <g clip-path="url(#body)"><path d="M0 240h390v360H0z" fill="#c8452f"/><path d="M300 240C350 330 352 470 350 600H390V240Z" fill="#a33524"/><path d="M0 600C6 440 50 300 104 252H122C74 306 38 440 36 600Z" fill="#e07f69"/></g>
         <g transform="translate(63 -78)translate(132 268)scale(1.78 1.36)translate(-132 -268)"><path d="M100 334l-6-20h14l5 9h38l5-9h14l-6 20z" fill="#762319"/></g>
         <circle cx="195" cy="423" r="143" fill="#762319"/><circle cx="195" cy="419" r="140" fill="#fff1c9"/><circle cx="195" cy="419" r="132" fill="#f3d79b"/>
@@ -103,8 +104,9 @@
         <path d="M279 421L335 423" stroke="#762319" stroke-width="10" stroke-linecap="round"/>
         <circle cx="195" cy="419" r="46" fill="#c8452f"/>
         <g transform="translate(173 397)scale(1.83)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></g>
+        </g>
         <g class="waves"><path d="M-8 178C-26 150-24 118-6 92M-34 190C-60 150-56 106-32 70"/><path d="M392 128C412 104 414 76 402 50M420 136C446 106 448 66 432 34"/></g>
-        <g class="receiver" id="receiver"><g transform="translate(63 -78)translate(132 268)scale(1.78 1.36)translate(-132 -268)">
+        <g class="receiver" id="receiver"><g id="handpiece" transform="translate(63 -78)translate(132 268)scale(1.78 1.36)translate(-132 -268)">
           <path d="M34 326c-8-40 24-58 98-58s106 18 98 58c-1 5-4 7-9 7h-38c-5 0-8-2-9-7-3-15-12-21-42-21s-39 6-42 21c-1 5-4 7-9 7H43c-5 0-8-2-9-7z" fill="#c8452f"/><path d="M46 302c8-20 34-27 86-27s78 7 86 27c-14-11-40-15-86-15s-72 4-86 15z" fill="#e07f69"/><path d="M33 318c0 3 0 5 1 8 1 5 4 7 9 7h38c5 0 8-2 9-7l2-8zM231 318c0 3 0 5-1 8-1 5-4 7-9 7h-38c-5 0-8-2-9-7l-2-8z" fill="#a33524"/></g></g>
       </svg>
     </div>
@@ -158,8 +160,14 @@
   <div>
     <p>Maya doesn’t announce herself, and the calls she joins are recorded so you can go through them later. Ask the person you’re calling before you use her with them.</p>
     <p>The call on this page is acted. We wrote the lines, and the voices are Sarvam’s stock voices. It rings no one, and what you tap isn’t sent anywhere. The Android app is by invitation for now.</p>
-    <div class="calls"><a class="button" href="https://maya.sainivedh26.workers.dev/">Get the Android app</a><a class="button" href="https://github.com/SaiNivedh26/sarvam-maya">Read the code</a></div>
   </div>
+</div></section>
+
+<section class="bye" id="bye"><div class="hold">
+  <ol aria-hidden="true"><li>Okay, bye.</li><li>Bye, Amma.</li><li>Eat on time.</li><li>Haan, bye.</li><li>And sleep early!</li><li>Bye bye.</li><li>Oh, one more thing…</li></ol>
+  <div class="now"><h2>Now call home for real.</h2>
+    <div class="calls"><a class="button main" href="https://maya.sainivedh26.workers.dev/">Get the Android app</a><a class="button" href="https://github.com/SaiNivedh26/sarvam-maya">Read the code</a></div></div>
+  <svg viewBox="-20 110 430 495" aria-hidden="true"><ellipse cx="195" cy="594" rx="215" ry="11" fill="#d3ae84"/><use href="#set"/><g class="hung"><use href="#handpiece"/></g></svg>
 </div></section>
 </main>
 <footer><div class="wrap">Made by team Nooglers for the Sarvam Year-End Hackathon.</div></footer>

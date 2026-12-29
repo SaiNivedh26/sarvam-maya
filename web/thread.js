@@ -3,7 +3,7 @@
 import { dots, kolam, smooth } from './kolam.js';
 
 const thread = document.querySelector('.thread'), pin = thread.querySelector('.pin'), canvas = thread.querySelector('canvas');
-const handset = thread.querySelector('.handset'), sun = thread.querySelector('.sun'), beats = [...thread.querySelectorAll('.beat')];
+const handset = thread.querySelector('.handset'), sun = thread.querySelector('.sun'), land = thread.querySelector('.land'), beats = [...thread.querySelectorAll('.beat')];
 const gl = !matchMedia('(prefers-reduced-motion: reduce)').matches && canvas.getContext('webgl', { antialias: true, alpha: true });
 if (gl) start(); // without it the page stays as plain, stacked text
 
@@ -156,7 +156,8 @@ function start() {
     handset.style.visibility = drop < 1 ? '' : 'hidden';
     sun.style.transform = `translate(-50%, ${ease(span(seen, .02, .24)) * H * 1.15}px)`;
     const sky = blend(colours, seen).map((v) => Math.round(v * 255));
-    pin.style.backgroundColor = `rgb(${sky})`;
+    pin.style.setProperty('--air', `rgb(${sky})`);
+    land.style.opacity = 1 - span(seen, .54, .68); land.style.transform = `translateY(${span(seen, 0, .6) * 22}%)`;
     beats.forEach((beat, i) => {
       const o = Math.min(i ? span(seen, shown[i][0], shown[i][0] + .035) : 1, 1 - span(seen, shown[i][1], shown[i][1] + .035));
       beat.style.opacity = o; beat.style.visibility = o ? 'visible' : 'hidden';

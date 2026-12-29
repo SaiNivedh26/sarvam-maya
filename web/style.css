@@ -27,7 +27,7 @@ a { color: inherit; text-underline-offset: .2em; }
    As written here it is plain, stacked text; .live pins it and hands it to the scroll. */
 .thread { background: #cfe0ec; color: var(--dusk); padding: 0; }
 .pin { position: relative; overflow: hidden; isolation: isolate; }
-.pin canvas, .pin .handset, .pin .sun { display: none; }
+.pin canvas, .pin .handset, .pin .sun, .land { display: none; }
 .pin header { display: flex; justify-content: space-between; align-items: center; position: absolute; inset: 1.25rem 0 auto; z-index: 2; }
 .name { font-size: 1.35rem; }
 .pin .chip { text-decoration: none; background: none; color: inherit; border: 2px solid currentColor; } .pin .chip:hover { background: var(--dusk); color: #fff; border-color: var(--dusk); }
@@ -37,7 +37,9 @@ a { color: inherit; text-underline-offset: .2em; }
 .beat .button.main { background: var(--red); } .beat
 .thread:not(.live) .another { display: none; }
 .live { height: 620svh; }
-.live .pin { position: sticky; top: 0; height: 100svh; }
+.live .pin { --air: #cfe0ec; position: sticky; top: 0; height: 100svh; background: linear-gradient(var(--air) 25%, color-mix(in oklab, var(--air), #fff6e6 80%)); }
+.live .land { display: block; position: absolute; z-index: -2; left: 0; bottom: -1px; width: 100%; height: min(62svh, 40rem);
+  --far: color-mix(in oklab, var(--air), #f3b9a4 22%); --mid: color-mix(in oklab, var(--air), #d98f96 32%); --near: color-mix(in oklab, var(--air), #b06c86 42%); mask: linear-gradient(#000 45%, #0005); }
 .live canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 .live .handset { display: block; position: absolute; left: 0; top: 0; z-index: -1; transform-origin: 0 0; pointer-events: none; transform-origin: 50% 0; }
 .live .sun { display: block; position: absolute; z-index: -2; left: 79.5%; top: 50%; margin-top: -19vh; width: 58vh; aspect-ratio: 1; border-radius: 50%; background: var(--plate); }
@@ -168,7 +170,7 @@ a { color: inherit; text-underline-offset: .2em; }
 /* ----- below the table's edge ----- */
 section { padding-block: clamp(4rem, 9vw, 7.5rem); }
 .wrap { width: min(100% - 3rem, 78rem); margin-inline: auto; }
-.how { background: #dce7f1; padding-top: 0; overflow: clip; }
+.how { background: linear-gradient(#cfe0ec, #f1ecea); padding-top: 0; overflow: clip; }
 .exit { height: 1.1rem; border-radius: 1rem; background: var(--deep); width: min(100%, 56rem); margin-inline: auto; }
 .unroll { overflow: clip; width: min(100% - 2rem, 53rem); margin: -.5rem auto 0; padding-bottom: 1rem; }
 .bill { animation: none; padding: 3.5rem clamp(1.25rem, 5vw, 4rem) 4rem; mask-position: bottom, top; mask-image: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg), linear-gradient(#000 0 0); }
@@ -188,7 +190,7 @@ section { padding-block: clamp(4rem, 9vw, 7.5rem); }
 .bill tfoot > tr > * { border-top: 2px dashed #a9abb8; padding-top: 1.4rem; font-weight: 800; font-stretch: 125%; color: var(--ink); }
 
 /* ----- the radio: one range input lies over the glass, and the needle and the knob follow it ----- */
-.mix { overflow: clip; background: linear-gradient(#fbdcc6 calc(100% - 5.7rem), #dcb88f 0 calc(100% - 5rem), #f4e0c4 0); color: var(--dusk); padding-block: clamp(4rem, 8vw, 7rem) 3.6rem; }
+.mix { overflow: clip; background: linear-gradient(#f1ecea, #fbdcc6 60% calc(100% - 5.7rem), #dcb88f 0 calc(100% - 5rem), #f4e0c4 0); color: var(--dusk); padding-block: clamp(4rem, 8vw, 7rem) 3.6rem; }
 .said { width: fit-content; max-width: 22ch; margin: clamp(2rem, 5vw, 3.5rem) 0 1.9rem 2rem; padding: .7em 1em .75em; border-radius: 1.6rem 1.6rem 1.6rem .3rem; background: #fff; color: var(--ink); font-size: clamp(1.5rem, 3.2vw, 2.6rem); font-weight: 680; line-height: 1.15; text-wrap: balance; }
 .radio { --turn: 0; position: relative; display: grid; grid-template-columns: 17rem minmax(0, 1fr) 11rem; gap: 2.25rem; align-items: center; padding: 2rem 2.25rem 2.4rem; border-radius: 3rem 3rem 1.6rem 1.6rem; background: linear-gradient(#e07f69 .8rem, #0000 0), linear-gradient(90deg, #0000 78%, #a33524 0), var(--red); background-clip: padding-box; }
 .radio { box-shadow: inset 0 -.9rem 0 #762319; }
@@ -208,17 +210,34 @@ section { padding-block: clamp(4rem, 9vw, 7.5rem); }
   background: radial-gradient(var(--plate) 0 56%, #0000 56.5%), repeating-conic-gradient(#3a1030 0 6deg, #5d2447 0 12deg); }
 .knob:active { cursor: grabbing; } .knob::after { content: ""; position: absolute; left: 50%; top: 21%; width: .7rem; height: 2.4rem; margin-left: -.35rem; border-radius: 1rem; background: var(--red); }
 
-.app { background: #cfe0ec; color: var(--dusk); padding-bottom: 0; overflow: hidden; }
+.app { background: linear-gradient(#cfe0ec, #fff3da); color: var(--dusk); padding-bottom: 0; overflow: hidden; }
 .screens { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 4rem); margin-top: 2.5rem; align-items: end; }
 .screens figcaption { font-weight: 680; font-size: clamp(1.2rem, 1.9vw, 1.6rem); line-height: 1.2; margin-bottom: 1rem; }
 .screens img { display: block; width: 100%; height: auto; aspect-ratio: 560 / 860; object-fit: cover; object-position: top; border: .6rem solid var(--ink); border-bottom: 0; border-radius: 2rem 2rem 0 0; }
 .screens figure:nth-child(2) img { aspect-ratio: 560 / 720; } .screens figure:nth-child(3) img { aspect-ratio: 560 / 800; }
 
-.honest { background: #fff3da; color: var(--dusk); }
+.honest { background: linear-gradient(#fff3da, #f9cfb4); color: var(--dusk); }
 .honest .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem 5rem; }
 .honest p { font-size: 1.25rem; max-width: 52ch; } .honest p + p { margin-top: 1.2rem; }
-.honest .calls { margin-top: 2rem; }
-footer { background: #fff3da; color: var(--dusk); padding-bottom: 2.5rem; font-size: 1rem; }
+/* ----- the goodbye: she always remembers one more thing, so the receiver keeps coming back up -----
+   Plain, it is only the last picture; .live pins it and lets the scroll play the goodbye. */
+.bye { padding: 0; background: #f9cfb4; }
+.hold { position: relative; overflow: hidden; height: 100svh; min-height: 34rem; background: linear-gradient(#f9cfb4, #fdebcd 84%, #dcb88f 0 85.2%, #f4e0c4 0); color: var(--dusk); }
+.hold svg { position: absolute; left: 50%; bottom: 5svh; height: 58svh; translate: -50%; overflow: visible; }
+.bye ol { display: none; }
+.now { position: absolute; inset: 9svh 1.25rem auto; text-align: center; } .now h2 { font-size: clamp(2.7rem, min(7.2vw, 13svh), 7rem); line-height: .92; letter-spacing: -.03em; }
+.now .calls { justify-content: center; margin-top: 1.6rem; } .now .button.main { background: var(--red); }
+.bye.live { height: 420svh; } .live .hold { position: sticky; top: 0; }
+.live .hung { transform: translateY(calc(var(--lift) * -1px)) rotate(calc(var(--lift) * -.09deg)); transform-origin: 195px 290px; transition: transform .55s cubic-bezier(.3, 1.4, .5, 1); }
+.live.down .hung { transform: none; transition: transform .3s cubic-bezier(.5, 0, 1, .6); }
+.live.down .hold svg { animation: thud .25s .28s; } @keyframes thud { 40% { transform: translateY(5px) scaleY(.985); } }
+.live .now { opacity: 0; visibility: hidden; transform: translateY(2rem); transition: .5s; } .live.down .now { opacity: 1; visibility: visible; transform: none; transition-delay: .4s; }
+.bye.live ol { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 1.6svh; position: absolute; inset: 9svh max(1.5rem, 50% - 39rem) auto; transition: opacity .25s; } .live.down ol { opacity: 0; }
+.bye li { align-self: start; padding: .5em .95em .55em; border-radius: 1.5rem 1.5rem 1.5rem .3rem; background: #fff; color: var(--ink); font-size: clamp(1.3rem, min(2.5vw, 4.4svh), 2.3rem); font-weight: 680; line-height: 1.2; opacity: 0; transform: translateX(-4rem) scale(.7); transform-origin: 0 100%; transition: opacity .2s, transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+.bye li:nth-child(even) { align-self: end; background: var(--blue); color: #fff; border-radius: 1.5rem 1.5rem .3rem 1.5rem; transform: translateX(4rem) scale(.7); transform-origin: 100% 100%; }
+.bye li.on { opacity: 1; transform: none; }
+
+footer { background: #f4e0c4; color: var(--dusk); padding-block: 1rem 2rem; font-size: 1rem; text-align: center; }
 
 @media (max-width: 1100px) {
   .home { width: 13rem; } .wire { left: 11.5rem; height: 13.6rem; }
@@ -247,6 +266,7 @@ footer { background: #fff3da; color: var(--dusk); padding-bottom: 2.5rem; font-s
   .slips { height: 27.5rem; padding-top: 1.5rem; } .slips header { font-size: 1rem; white-space: nowrap; gap: .5rem; } .replies { grid-template-columns: 1fr; gap: .7rem; } .reply { min-height: 0; padding-block: .6rem; }
   .receipt { margin-inline: auto; width: min(100%, 26rem); min-height: 100svh; padding-top: 5rem; } .stage[data-at=receipt] .home { display: none; }
   .unroll { width: min(100% - 1.5rem, 53rem); } .bill { padding-inline: 1.1rem; } .bill table { font-size: 1.1rem; } .bill tfoot > tr > * { font-stretch: 100%; }
+  .hold svg { height: 44svh; } .bye.live ol { inset: auto 1.25rem 57svh; } .bye li:not(.on) { display: none; }
   .said { margin-left: .75rem; } .radio { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.4rem; padding: 1.75rem 1.25rem 2.2rem; border-radius: 2rem 2rem 1.2rem 1.2rem; }
   .speaker, .knob { width: 100%; } .glass { grid-area: 2 / 1 / 3 / 3; height: 9.5rem; border-width: .5rem; } .glass ol { font-size: .92rem; font-stretch: 78%; } .glass li { margin-inline: -1rem; padding-top: 1.1rem; } .needle { height: 3.5rem; } .glass li:nth-child(even) { padding-top: 3.1rem; } .glass::after { height: 2.6rem; }
   .screens { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: min(70vw, 18rem); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; margin-inline: -1.5rem; padding-inline: 1.5rem; }

@@ -219,4 +219,17 @@ knob.onpointerdown = (e) => {
 };
 drawSpeaker();
 
+// ----- the goodbye: each line is a stretch of scroll. She lifts the receiver again, you nearly put it down -----
+const bye = $('bye'), byes = [...bye.querySelectorAll('li')];
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  bye.classList.add('live');
+  const part = () => {
+    const box = bye.getBoundingClientRect(), p = -box.top / (box.height - innerHeight), said = Math.max(0, Math.min(byes.length, Math.ceil((p + .06) / .11)));
+    byes.forEach((li, i) => li.classList.toggle('on', i < said && (innerWidth > 860 || i >= said - 4))); // a phone has room for the last four
+    bye.style.setProperty('--lift', said % 2 || !said ? 110 : 22);
+    bye.classList.toggle('down', p > .8);
+  };
+  addEventListener('scroll', part, { passive: true }); addEventListener('resize', part); part();
+}
+
 if (window.early) call(window.early); // they tapped while this was still loading
