@@ -24,11 +24,16 @@ def wrangler(*args: str, **options) -> subprocess.CompletedProcess:
     return subprocess.run(run, cwd=ROOT / "worker", check=True, env={**os.environ, "WRANGLER_HIDE_BANNER": "true"}, **options)
 
 
+def typed() -> str:
+    """A strong password that is easy to type on a phone: four groups of four, without letters that look alike."""
+    return "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(4))
+
+
 def settings() -> dict:
     """What is in .env, with a strong password and keys made the first time."""
     env = dotenv_values(ENV)
-    for name, made in {"maya_admin_user": "admin", "maya_admin_password": secrets.token_urlsafe(18), "maya_publish_key": secrets.token_urlsafe(32), "maya_seal_key": secrets.token_urlsafe(32)}.items():
-        if not env.get(name):
+    for name, made in {"maya_admin_user": "admin", "maya_admin_password": secrets.token_urlsafe(18), "maya_publish_key": secrets.token_urlsafe(32), "maya_seal_key": secrets.token_urlsafe(32), "maya_judge_email": "jury@maya.test", "maya_judge_password": typed()}.items():
+        if name not in env or not (env[name] or name.startswith("maya_judge")):  # emptied by hand, the judges' sign-in stays closed
             set_key(ENV, name, made)
     env = dotenv_values(ENV)
     if len(env["maya_admin_password"]) < 12:
@@ -38,6 +43,7 @@ def settings() -> dict:
         "SARVAM_KEY": env["sarvam_api_key"], "TWILIO_SID": env["twilio_sid"], "TWILIO_TOKEN": env["twilio_auth_token"],
         "TWILIO_NUMBER": env["twilio_number"].replace(" ", ""), "GOOGLE_CLIENT": client, "ADDRESS": env.get("maya_app_url") or "",
         "ADMIN_USER": env["maya_admin_user"], "ADMIN_PASSWORD": env["maya_admin_password"], "PUBLISH_KEY": env["maya_publish_key"],
+        "JUDGE_EMAIL": env.get("maya_judge_email") or "", "JUDGE_PASSWORD": env.get("maya_judge_password") or "",
         # practice calls: which of Sarvam's voice agents rings, and the key that locks people's Sarvam sign-ins
         "PRACTICE_LINE": env.get("maya_practice_line") or "", "SEAL_KEY": env["maya_seal_key"],
         **agents(env["sarvam_api_key"]),

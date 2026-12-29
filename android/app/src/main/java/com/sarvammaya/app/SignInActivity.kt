@@ -3,8 +3,13 @@ package com.sarvammaya.app
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
@@ -19,6 +24,11 @@ class SignInActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var about: TextView
     private lateinit var button: Button
+    private lateinit var judge: Button
+    private lateinit var form: LinearLayout
+    private lateinit var email: EditText
+    private lateinit var password: EditText
+    private lateinit var go: Button
     private val google by lazy { Identity.getAuthorizationClient(this) }
 
     override fun onCreate(state: Bundle?) {
@@ -26,6 +36,21 @@ class SignInActivity : Activity() {
         title = label("", 34f, INK, 700, wide = true)
         about = label("", 18f, INK, 400)
         button = pill("Sign in with Google", BLUE, WHITE) { ask() }
+        judge = pill("Judge sign-in", WHITE, BLUE) {
+            asJudge(true)
+            email.requestFocus()
+        }
+        go = pill("Sign in", BLUE, WHITE) { enterAsJudge() }
+        form = column().apply {
+            email = field("Email", "", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            // shown as it is typed: it is shared, long, and easy to get wrong on a phone
+            password = field("Password", "", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            password.imeOptions = EditorInfo.IME_ACTION_GO
+            password.setOnEditorActionListener { _, _, _ -> enterAsJudge(); true }
+            addView(go, box(top = 24))
+            addView(pill("Back", WHITE, BLUE) { asJudge(false) }, box(top = 10))
+            show(false)
+        }
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
             isFillViewport = true
@@ -37,6 +62,8 @@ class SignInActivity : Activity() {
                     addView(title)
                     addView(about, box(top = 8))
                     addView(button, box(top = 24))
+                    addView(judge, box(top = 10))
+                    addView(form)
                 })
             })
         })
@@ -51,7 +78,41 @@ class SignInActivity : Activity() {
         busy(false)
     }
 
-    private fun busy(on: Boolean) = button.enable(!on)
+    private fun busy(on: Boolean) = listOf(button, judge, go).forEach { it.enable(!on) }
+
+    private fun asJudge(on: Boolean) {
+        form.show(on)
+        button.show(!on)
+        judge.show(!on)
+        title.text = if (on) "Judge sign-in" else "Meet Maya"
+        if (on) {
+            about.text = "Use the email and password you were given. Your phone gets a space of its own, with example people and calls."
+            go.text = "Sign in"
+            busy(false)
+        } else {
+            getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(form.windowToken, 0)
+            show(Account.blocked)
+        }
+    }
+
+    private fun enterAsJudge() {
+        val (who, word) = email.text.toString().trim() to password.text.toString().trim()
+        if (!go.isEnabled) return
+        if (who.isEmpty() || word.isEmpty()) {
+            about.text = "Fill in the email and the password."
+            return
+        }
+        busy(true)
+        go.text = "Signing in…"
+        Account.judge(this, who, word) { problem ->
+            if (isDestroyed) return@judge
+            if (problem == null) return@judge finish()
+            asJudge(true)
+            password.requestFocus()
+            password.selectAll()
+            about.text = (problem as? Refused)?.message ?: "Can’t reach Maya. Check the internet and try again."
+        }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -106,6 +167,7 @@ class SignInActivity : Activity() {
     /** There is nothing behind this screen for them. Calls still ring as usual. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (form.visibility == View.VISIBLE) return asJudge(false)
         moveTaskToBack(true)
     }
 

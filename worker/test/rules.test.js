@@ -1,3 +1,4 @@
+import { judgeIn } from '../src/judge.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Ear, sameWords, settle } from '../src/hearing.js';
@@ -13,6 +14,9 @@ import { decide as sure, dictate, translate } from '../src/sarvam.js';
 import { fromUlaw, median, reshape, tune, pcmWav, readWav, resample, toUlaw } from '../src/sound.js';
 import { promptly } from '../src/sarvam.js';
 import { steady, tighten } from '../src/delivery.js';
+
+// Cloudflare has this one and Node doesn't
+crypto.subtle.timingSafeEqual ??= (a, b) => Buffer.from(a).equals(Buffer.from(b));
 
 test('an English word nobody said is not believed', () => {
   assert.equal(settle('என்ன சாப்பிட்டா', 'என்ன software?'), 'என்ன சாப்பிட்டா?');
@@ -236,4 +240,29 @@ test('a practice call needs the owner’s own Sarvam sign-in, and rings only the
     await assert.rejects(practise(env, 'u', { who: '9876543210' }), /verified your number/);
     await assert.rejects(practise(sarvamEnv('', people), 'u', { who: '9876543210' }), /phone number/);
   } finally { globalThis.fetch = real; }
+});
+
+test('a judge gets in only with the right email and password, and into a space of their own', async () => {
+  const users = [], ran = [];
+  const env = { JUDGE_EMAIL: 'jury@maya.test', JUDGE_PASSWORD: 'abcd-efgh', TWILIO_NUMBER: '', DB: {
+    prepare: (sql) => ({ bind: (...v) => ({ sql, v,
+      first: async () => (sql.startsWith('SELECT id, status') ? users.find((u) => u.email === v[0]) ?? null : sql.includes('FROM users WHERE id') ? users.find((u) => u.id === v[0]) : null),
+      run: async () => { users.push({ id: v[0], email: v[1], name: 'Judge', phone: '', status: 'allowed' }); return { meta: { changes: 1 } }; } }) }),
+    batch: async (all) => { ran.push(...all); },
+  } };
+  const right = { email: ' Jury@maya.test', password: 'abcd-efgh ' }, one = 'a'.repeat(43), two = 'b'.repeat(43);
+  await assert.rejects(judgeIn(env, { ...right, password: 'abcd-efgi', phone_key: one }), /Wrong email or password/);
+  await assert.rejects(judgeIn(env, { ...right, email: 'x@maya.test', phone_key: one }), /Wrong email or password/);
+  await assert.rejects(judgeIn(env, { ...right }), /Update the app/);
+  assert.equal(users.length, 0);
+  const [a, b] = [await judgeIn(env, { ...right, phone_key: one }), await judgeIn(env, { ...right, phone_key: two })];
+  assert.notEqual(a.email, b.email); assert.notEqual(a.token, b.token);
+  const books = ran.filter((r) => r.sql.includes('INTO books'));
+  assert.equal(books.length, 2);
+  for (const n of Object.keys(JSON.parse(books[0].v[1]).people)) assert.match(n, /^0/, 'no real phone has this number');
+  assert.equal((await judgeIn(env, { ...right, phone_key: one })).email, a.email);
+  assert.equal(users.length, 2, 'the same phone comes back to its own space');
+  users[0].status = 'blocked';
+  await assert.rejects(judgeIn(env, { ...right, phone_key: one }), /Contact the admin/);
+  await assert.rejects(judgeIn({ ...env, JUDGE_PASSWORD: '' }, { ...right, password: '', phone_key: one }), /closed/);
 });

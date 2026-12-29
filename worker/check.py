@@ -22,7 +22,7 @@ CASES = [  # method, path, headers, what to send, expected
     ("POST", "/sarvam/back", BAD, {"json": {}}, 401), ("DELETE", "/sarvam", BAD, None, 401),
     ("GET", "/talk", {}, None, 404), ("GET", "/talk", {**BAD, "Upgrade": "websocket", "Connection": "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA=="}, None, 401),
     ("POST", "/notes", BAD, {"data": {"text": "x"}}, 401), ("POST", "/mcp", {}, {"json": {}}, 401), ("POST", "/mcp", BAD, {"json": {}}, 401),
-    ("POST", "/signin", {}, {"json": {"access_token": "x" * 60}}, 401), ("GET", f"/media/{ID}/{'a' * 48}", {}, None, 404),
+    ("POST", "/signin", {}, {"json": {"access_token": "x" * 60}}, 401), ("POST", "/signin/judge", {}, {"json": {"email": "jury@maya.test", "password": "x"}}, 401), ("GET", f"/media/{ID}/{'a' * 48}", {}, None, 404),
     ("POST", f"/voice/merge/{ID}", {}, {"data": {"a": "1"}}, 403), ("PUT", f"/app/99?sha256={'0' * 64}", BAD, {"content": b"x"}, 404),
     ("GET", "/admin/api/users", {}, None, 401), ("POST", "/admin/api/users", {"Origin": URL}, {"json": {"email": "a@b.co"}}, 401),
     ("POST", "/admin/login", {"Origin": "https://elsewhere.example"}, {"json": {"username": "admin", "password": "x"}}, 403),

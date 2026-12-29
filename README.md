@@ -97,6 +97,7 @@ and replies or suggests what to say next in your own cloned voice.
 
 - **Sign in with Google**: each person has their own profile, voice, people, calls and lessons, and sees nobody else's.
 - **By invitation**: only people the admin allows get in. Everyone else is told to contact the admin.
+- **Judge sign-in**: judges use one email and password instead of Google. Each phone gets its own space with example people and calls, so nobody sees another judge's.
 - **Your things follow you**: sign in on another phone and your people, notes, answers and voice are there.
 - **Admin dashboard**: allow, block or delete people, set the number Maya rings for each, verify their phone, and see what is left on the phone line. It never shows what anyone said.
 
@@ -291,6 +292,7 @@ Then open your profile in the app and tap **Sign in with Sarvam**. Verify your o
 The agent is given `owner_name`, `caller_name`, `caller_relation`, `talk_about` and `language_name`.
 
 Then open `/admin` on your Worker's address, and allow people with their Google email and phone number.
+For judges, `deploy.py` makes `maya_judge_email` and `maya_judge_password` in `.env`. Empty the password and deploy again to close their sign-in and sign them all out.
 On a Twilio trial account, tap **Verify phone** once for each person.
 
 ## Use it

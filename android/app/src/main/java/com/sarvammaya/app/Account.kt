@@ -5,8 +5,10 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import android.util.Base64
 import okhttp3.Request
 import org.json.JSONObject
+import java.security.SecureRandom
 import kotlin.concurrent.thread
 
 class App : Application() {
@@ -50,10 +52,20 @@ object Account {
     }.apply()
 
     /** Swaps Google's word for who this is for a sign-in of our own, then brings their people and notes to this phone. */
-    fun signIn(activity: Activity, google: String, done: (Throwable?) -> Unit) = thread {
+    fun signIn(activity: Activity, google: String, done: (Throwable?) -> Unit) = enter(activity, "/signin", JSONObject().put("access_token", google), done)
+
+    /** The judges share one email and password. The key stays on this phone, and brings it back to its own space. */
+    fun judge(activity: Activity, email: String, password: String, done: (Throwable?) -> Unit) {
+        val kept = app.getSharedPreferences("judge", Context.MODE_PRIVATE)
+        val key = kept.getString("key", null) ?: Base64.encodeToString(ByteArray(32).also(SecureRandom()::nextBytes), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+            .also { kept.edit().putString("key", it).apply() }
+        enter(activity, "/signin/judge", JSONObject().put("email", email).put("password", password).put("phone_key", key), done)
+    }
+
+    private fun enter(activity: Activity, path: String, body: JSONObject, done: (Throwable?) -> Unit) = thread {
         val result = runCatching {
-            val body = JSONObject().put("access_token", google).put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
-            val me = JSONObject(String(Server.fetch(Request.Builder().url("${BuildConfig.SERVER}/signin").post(Cloud.body(body)).build())))
+            body.put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            val me = JSONObject(String(Server.fetch(Request.Builder().url("${BuildConfig.SERVER}$path").post(Cloud.body(body)).build())))
             val token = me.getString("token")
             val book = JSONObject(String(Server.fetch(Request.Builder().url("${BuildConfig.SERVER}/book").header("Authorization", "Bearer $token").build())))
             Triple(me, token, book.optJSONObject("data")?.let(::readBook))
