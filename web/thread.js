@@ -29,9 +29,9 @@ function start() {
     return { p, at: (n) => gl.getAttribLocation(p, n), u: (n) => gl.getUniformLocation(p, n) };
   };
   const place = `uniform float aspect; vec4 place(vec3 q) { float w = ${EYE.toFixed(1)} - q.z; return vec4(q.x * ${EYE.toFixed(1)} / aspect, q.y * ${EYE.toFixed(1)}, -q.z * .3 * w, w); }`;
-  const tube = program(`attribute vec3 q, n; varying vec3 m; ${place} void main() { m = n; gl_Position = place(q); }`,
-    `varying vec3 m; uniform vec3 dark, base, light; void main() { float l = dot(normalize(m), vec3(-.46, .68, .57));
-     gl_FragColor = vec4(mix(mix(dark, base, smoothstep(-.4, .1, l)), light, smoothstep(.7, .9, l)), 1.); }`);
+  const tube = program(`attribute vec3 q, n; varying vec3 m; varying float along; ${place} void main() { m = n; along = q.x / aspect; gl_Position = place(q); }`,
+    `varying vec3 m; varying float along; uniform vec3 dark, base, light, dark2, base2, light2; uniform float edge; void main() { float w = smoothstep(edge + .1, edge - .1, along), l = dot(normalize(m), vec3(-.46, .68, .57));
+     gl_FragColor = vec4(mix(mix(mix(dark, dark2, w), mix(base, base2, w), smoothstep(-.4, .1, l)), mix(light, light2, w), smoothstep(.7, .9, l)), 1.); }`);
   const bead = program(`attribute vec3 q; uniform float size; ${place} void main() { gl_Position = place(q); gl_PointSize = size * ${EYE.toFixed(1)} / gl_Position.w; }`,
     `uniform vec3 base; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(base, 1.); }`);
   const skin = new Float32Array(N * SIDES * 6), faces = new Uint16Array((N - 1) * SIDES * 6);
@@ -46,11 +46,13 @@ function start() {
   // ----- the four shapes; each writes the place of point t (0 to 1) into out -----
   let W, H, aspect, wide, gap, hang;
   const out = [0, 0, 0], shapes = [
-    function cord(t, now) { // a coil hanging from above, swinging
-      const y = mix(1.35, hang.y, t), turn = t * hang.turns * Math.PI * 2, r = hang.r * Math.min(1, (1 - t) * 14), a = swing(now) * (1.35 - y);
-      out[0] = hang.x + a + Math.cos(turn) * r; out[1] = y + Math.sin(turn) * r * .22; out[2] = Math.sin(turn) * r;
+    function cord(t) { // a coil round the curve that `pull` sets: hanging at first, a taut wire across the screen at the end
+      const u = 1 - t, x = u * u * top.x + 2 * u * t * bend.x + t * t * end.x, y = u * u * top.y + 2 * u * t * bend.y + t * t * end.y;
+      let tx = u * (bend.x - top.x) + t * (end.x - bend.x), ty = u * (bend.y - top.y) + t * (end.y - bend.y); const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+      const turn = t * hang.turns * Math.PI * 2, r = hang.r * Math.min(1, u * 14) * (1 - ease(tight * 1.6 - u * .6)), c = Math.cos(turn) * r, e = Math.sin(turn) * r; // it tightens from the pulled end
+      out[0] = x - ty * c - tx * e * .22; out[1] = y + tx * c - ty * e * .22 + twang(x); out[2] = e;
     },
-    function flat(t) { out[0] = (t - .5) * gap * 30; out[1] = level; out[2] = 0; },
+    function flat(t) { out[0] = (t - .5) * gap * 30; out[1] = level + twang(out[0]); out[2] = 0; },
     function voice(t, now) { // over one dot and under the next, as loud as the voice is
       const x = (t - .5) * 30, loud = .55 + .3 * Math.sin(x * .55 - now * 2.1) + .15 * Math.sin(x * 1.3 + now * 3.3);
       out[0] = x * gap; out[1] = level + Math.sin((x + .5) * Math.PI) * loud * (wide ? .36 : .3); out[2] = Math.cos((x + .5) * Math.PI) * .12;
@@ -59,6 +61,19 @@ function start() {
       const j = 3 * i, x = mix(old[j], line[j], renew(t)), y = mix(old[j + 1], line[j + 1], renew(t));
       floor(x, y, mix(old[j + 2], line[j + 2], renew(t)) * .09);
     }];
+  const top = {}, bend = {}, end = {};
+  let tight = 0, snap = 0, hum = 0, clock = 0;
+  const twang = (x) => Math.cos(x / gap / 30 * Math.PI) * snap + Math.sin(x / gap / 5 * Math.PI) * Math.sin(clock * 26) * hum * .05; // a plucked string
+  /** The handset is yanked away to the left and takes the cord with it, until the cord snaps straight. */
+  function pull(k, now) {
+    const a = swing(now) * (1.35 - hang.y) * (1 - ease(k * 4)), far = aspect * (wide ? 1.3 : 1.7), g = ease(span(k, 0, .62)), u = 1 - g;
+    const by = (p, q, r, s) => u * u * u * p + 3 * u * u * g * q + 3 * u * g * g * r + g * g * g * s;
+    end.x = by(hang.x, hang.x + aspect * .22, 0, -far) + a; end.y = by(hang.y, hang.y - .3, level - .25, level);
+    top.x = mix(hang.x, far, ease(span(k, .1, .42))); top.y = mix(1.35, level, ease(span(k, .36, .7)));
+    bend.x = (top.x + end.x) / 2; bend.y = (top.y + end.y) / 2 - Math.sin(Math.PI * span(k, .04, .74)) * .55; // it sags until it is pulled tight
+    tight = span(k, .5, .86);
+    const s = span(k, .7, 1); snap = Math.sin(s * Math.PI * 5) * (1 - s) ** 2 * .3;
+  }
   let level = -.2, tilt = 0, turnBy = 0, size, middle, fresh = 1;
   const swing = (now) => Math.sin(now * 1.15) * .05 + sway;
   const renew = (t) => ease(fresh * 1.6 - t * .6);
@@ -70,8 +85,8 @@ function start() {
   thread.querySelector('.another').onclick = () => { if (fresh < 1) return; old = line; line = smooth(kolam(), N); fresh = 0; };
 
   // ----- the scroll: when each change happens, and the colours on the way -----
-  const changes = [[.09, .27], [.37, .5], [.58, .77]];
-  const shown = [[-1, .1], [.2, .36], [.42, .57], [.7, 2]];
+  const changes = [[.04, .27], [.37, .5], [.58, .77]];
+  const shown = [[-1, .07], [.21, .36], [.42, .57], [.7, 2]];
   const colours = [[0, '#cfe0ec'], [.1, '#cfe0ec'], [.24, '#e7e4ef'], [.36, '#e7e4ef'], [.46, '#fbdcc6'], [.58, '#fbdcc6'], [.7, '#fff3da'], [1, '#fff3da']].map(([p, c]) => [p, hex(c)]);
   const red = ['#762319', '#c8452f', '#ee9a84'], paints = [red, ['#1c2750', '#34437f', '#7f8bbd'], red, red].map((set) => set.map(hex));
   const blend = (list, p) => { const i = Math.max(1, list.findIndex(([at]) => at >= p)); const [a, from] = list[i - 1], [b, to] = list[i]; return from.map((v, k) => mix(v, to[k], span(p, a, b))); };
@@ -108,11 +123,13 @@ function start() {
 
     const from = changes.findLastIndex(([a]) => seen >= a), k = from < 0 ? 0 : span(seen, ...changes[from]);
     const one = shapes[Math.max(0, from)], two = shapes[from + 1] ?? one, thick = wide ? [.03, .014, .024, .021] : [.02, .011, .018, .0125];
+    clock = now; pull(from > 0 ? 1 : k, now);
+    hum = Math.max(hum * Math.exp(-step * 2.4), from > 0 || k < .8 ? 0 : Math.min(1, Math.abs(p - seen) * 30)); // it keeps ringing for a moment after the scroll stops
     const r = mix(thick[Math.max(0, from)], thick[from + 1] ?? 0, k);
     for (let i = 0; i < N; i++) {
       const t = i / (N - 1), m = ease(k * 1.7 - t * .7); // the change runs along the line rather than happening everywhere at once
       one(t, now, i); let [x, y, z] = out;
-      if (m > 0) { two(t, now, i); x = mix(x, out[0], m); y = mix(y, out[1], m); z = mix(z, out[2], m); }
+      if (from > 0 && m > 0) { two(t, now, i); x = mix(x, out[0], m); y = mix(y, out[1], m); z = mix(z, out[2], m); }
       P[3 * i] = x; P[3 * i + 1] = y; P[3 * i + 2] = z;
     }
     let ux = 0, uy = 0, uz = 1;
@@ -137,13 +154,14 @@ function start() {
       spots[3 * i] = mix(row[i] * gap, out[0], woven); spots[3 * i + 1] = mix(level, out[1], woven); spots[3 * i + 2] = mix(.03, out[2], woven);
     });
 
-    const paint = paints[Math.max(0, from)].map((c, i) => c.map((v, j) => mix(v, (paints[from + 1] ?? paints[3])[i][j], ease(k))));
+    const paint = [...paints[Math.max(0, from)], ...(paints[from + 1] ?? paints[3])]; // the new colour runs along the line behind the change
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(tube.p);
     gl.bindBuffer(gl.ARRAY_BUFFER, skinBuffer); gl.bufferData(gl.ARRAY_BUFFER, skin, gl.DYNAMIC_DRAW);
     for (const [name, at] of [['q', 0], ['n', 12]]) { gl.enableVertexAttribArray(tube.at(name)); gl.vertexAttribPointer(tube.at(name), 3, gl.FLOAT, false, 24, at); }
     gl.uniform1f(tube.u('aspect'), aspect);
-    ['dark', 'base', 'light'].forEach((n, i) => gl.uniform3fv(tube.u(n), paint[i]));
+    gl.uniform1f(tube.u('edge'), mix(-1.5, 1.5, from ? k : span(k, .6, .95)));
+    ['dark', 'base', 'light', 'dark2', 'base2', 'light2'].forEach((n, i) => gl.uniform3fv(tube.u(n), paint[i]));
     gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
     const big = ease(span(seen, .19, .29)) * mix(wide ? .062 : .05, wide ? .034 : .021, woven);
     if (big > .001) {
@@ -156,9 +174,8 @@ function start() {
     }
 
     // ----- what is not in the canvas: the handset on the cord's end, the sun, the words -----
-    const drop = ease(span(seen, .03, .17)), a = swing(now) * (1.35 - hang.y);
-    handset.style.transform = `translate(${((hang.x + a) / aspect + 1) * W / 2}px, ${(1 - hang.y) * H / 2 + drop * H * 1.1}px) translateX(-50%) rotate(${-swing(now) * 1.1 + drop * .5}rad)`;
-    handset.style.visibility = drop < 1 ? '' : 'hidden';
+    handset.style.transform = `translate(${(end.x / aspect + 1) * W / 2}px, ${(1 - end.y) * H / 2}px) translateX(-50%) rotate(${Math.atan2(bend.x - end.x, bend.y - end.y)}rad)`;
+    handset.style.visibility = from > 0 || end.x < -aspect * 1.05 ? 'hidden' : '';
     sun.style.transform = `translate(-50%, ${ease(span(seen, .02, .24)) * H * 1.15}px)`;
     const sky = blend(colours, seen).map((v) => Math.round(v * 255));
     if (air !== (air = `rgb(${sky})`)) pin.style.setProperty('--air', air); // recolouring the hills is slow, so only when needed
