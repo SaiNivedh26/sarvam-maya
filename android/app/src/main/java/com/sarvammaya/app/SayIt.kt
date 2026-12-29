@@ -59,7 +59,7 @@ class SayIt(private val activity: Activity, private val tell: (String) -> Unit) 
 
     companion object {
         /** What the owner reads next to every microphone that feeds her voice. */
-        const val NOTE = "Say it out loud and Maya copies how you say it, not only the words. The recording is kept on your Maya computer and sent to Sarvam to shape your voice."
+        const val NOTE = "Say it out loud and Maya copies how you say it, not only the words. The recording is kept in your own private Maya space and sent to Sarvam to shape your voice."
 
         fun progress(mood: String, full: Int) =
             if (full >= 100) "Her $mood voice is now being made from your own answers." else "Got it. Her $mood voice is $full% ready to be made from your answers."

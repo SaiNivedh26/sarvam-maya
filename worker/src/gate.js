@@ -3,6 +3,7 @@ import { canPractise } from './practice.js';
 import { Refused } from './store.js';
 
 export const NO_ACCESS = 'You don’t have access to use this app. Contact the admin.';
+export const JUDGES = '@maya.test'; // ends the emails of the judges' spaces. No real address can end like this
 const LASTS = 90 * 86_400_000; // a sign-in nobody uses for this long ends
 const MOST_ASKING = 200; // so strangers can't fill the list
 
@@ -36,8 +37,12 @@ export async function signIn(env, { access_token, device }) {
     await env.DB.prepare("INSERT INTO users (id, email, name, status, created, seen) SELECT ?, ?, ?, 'asked', ?, ? WHERE (SELECT count(*) FROM users WHERE status = 'asked') < ? ON CONFLICT DO NOTHING")
       .bind(crypto.randomUUID(), email, name, now, now, MOST_ASKING).run();
   }
+  return begin(env, user, name, device);
+}
+/** A new sign-in for someone who has shown who they are, if the admin allows them. */
+export async function begin(env, user, name, device) {
   if (user?.status !== 'allowed') throw new Refused(403, NO_ACCESS);
-  const token = secret();
+  const token = secret(), now = Date.now();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO sessions (hash, user, device, created, seen) VALUES (?,?,?,?,?)').bind(await hash(token), user.id, String(device ?? '').slice(0, 60), now, now),
     env.DB.prepare("UPDATE users SET seen = ?, name = CASE WHEN name = '' THEN ? ELSE name END WHERE id = ?").bind(now, name, user.id),
@@ -54,9 +59,10 @@ export async function whoIs(env, request) {
   const token = /^Bearer ([\w-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
   const session = await hash(token);
-  const row = await env.DB.prepare('SELECT s.seen, u.id, u.status FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.seen > ?').bind(session, Date.now() - LASTS).first();
+  const row = await env.DB.prepare('SELECT s.seen, u.id, u.status, u.email FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ? AND s.seen > ?').bind(session, Date.now() - LASTS).first();
   if (!row) return null;
-  if (row.status !== 'allowed') throw new Refused(403, NO_ACCESS);
+  // without the judges' password in the settings, all of them are out at once
+  if (row.status !== 'allowed' || (row.email.endsWith(JUDGES) && !env.JUDGE_PASSWORD)) throw new Refused(403, NO_ACCESS);
   if (Date.now() - row.seen > 3_600_000) {
     await env.DB.batch([env.DB.prepare('UPDATE sessions SET seen = ? WHERE hash = ?').bind(Date.now(), session), env.DB.prepare('UPDATE users SET seen = ? WHERE id = ?').bind(Date.now(), row.id)]);
   }

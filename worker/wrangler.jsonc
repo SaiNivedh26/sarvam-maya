@@ -14,5 +14,6 @@
     { "name": "LOGINS", "namespace_id": "7402", "simple": { "limit": 5, "period": 60 } }
   ]
   // secrets, set by deploy.py from .env: ADDRESS, SARVAM_KEY, TWILIO_SID, TWILIO_TOKEN, TWILIO_NUMBER, GOOGLE_CLIENT,
-  // ADMIN_USER, ADMIN_PASSWORD, PUBLISH_KEY, WEEK_AGENT, COWORK_AGENT, SEAL_KEY, and PRACTICE_LINE if there are practice calls
+  // ADMIN_USER, ADMIN_PASSWORD, PUBLISH_KEY, WEEK_AGENT, COWORK_AGENT, SEAL_KEY, JUDGE_EMAIL,
+  // JUDGE_PASSWORD (empty closes the judges' sign-in), and PRACTICE_LINE if there are practice calls
 }

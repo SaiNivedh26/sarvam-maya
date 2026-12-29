@@ -5,6 +5,7 @@
 import * as store from './store.js';
 import { isSigned } from './twilio.js';
 import { profile, same, signIn, whoIs } from './gate.js';
+import { judgeIn } from './judge.js';
 import { admin } from './admin.js';
 import { connect, dropLink, getLink, makeLink } from './connect.js';
 import { translate } from './sarvam.js';
@@ -113,6 +114,10 @@ async function answer(request, env, ctx) {
   if (build) return apk(env, build[1], build[1]);
   if (path === '/admin' || path.startsWith('/admin/')) return admin(env, request, path.slice(6), ip);
   if (method === 'POST' && path === '/signin') { await strangers(); return signIn(env, await body(request)); }
+  if (method === 'POST' && path === '/signin/judge') {
+    await strangers(); // not the admin's stricter limit: judges in one room share an address, and the password is too long to guess
+    return judgeIn(env, await body(request));
+  }
 
   const merge = method === 'POST' && new RegExp(`^/voice/merge/${ID}$`).exec(path);
   if (merge) {
