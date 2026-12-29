@@ -5,17 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sarvam Maya: call home, keep talking</title>
 <meta name="description" content="Maya joins your phone call and says the next line in your own voice. Try an acted call with Amma or Nani, with no sign-in.">
-<meta name="theme-color" content="#eeb092">
+<meta name="theme-color" content="#cfe0ec">
 <meta property="og:title" content="Sarvam Maya: call home, keep talking">
-<meta property="og:description" content="Lift the receiver and try a call with Amma. No sign-in.">
+<meta property="og:description" content="When a call home goes quiet, Maya says the next line. Try an acted call, no sign-in.">
 <link rel="icon" href="art/icon.svg">
 <link rel="preload" href="art/anek.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script>addEventListener('click', (e) => { window.early = e.target.closest('[data-call]')?.dataset.call; });</script><!-- a tap before demo.js arrives -->
 <script src="demo.js" defer></script>
+<script src="thread.js" type="module"></script>
 </head>
 <body>
 <main>
+<section class="thread">
+  <div class="pin">
+    <div class="sun" aria-hidden="true"></div>
+    <canvas aria-hidden="true"></canvas>
+    <svg class="handset" viewBox="0 0 70 200" aria-hidden="true"><g transform="translate(335 -32) rotate(90)"><path d="M34 326c-8-40 24-58 98-58s106 18 98 58c-1 5-4 7-9 7h-38c-5 0-8-2-9-7-3-15-12-21-42-21s-39 6-42 21c-1 5-4 7-9 7H43c-5 0-8-2-9-7z" fill="#c8452f"/><path d="M46 302c8-20 34-27 86-27s78 7 86 27c-14-11-40-15-86-15s-72 4-86 15z" fill="#e07f69"/><path d="M33 318c0 3 0 5 1 8 1 5 4 7 9 7h38c5 0 8-2 9-7l2-8zM231 318c0 3 0 5-1 8-1 5-4 7-9 7h-38c-5 0-8-2-9-7l-2-8z" fill="#a33524"/></g></svg>
+    <header class="wrap"><span class="name">Sarvam Maya</span><a class="chip" href="#stage">Try a call</a></header>
+    <div class="beat first"><h1>Call Amma. Keep talking.</h1>
+      <p class="lead">When you run out of things to say, Maya joins the call and says the next line in your own voice.</p>
+      <div class="calls"><button class="button main" data-call="amma">Call Amma<small>in Tanglish</small></button><button class="button" data-call="nani">Call Nani<small>in Hinglish</small></button></div>
+      <p class="small">An acted call, with sound. No sign-in.</p></div>
+    <div class="beat"><h2>Then the call goes quiet</h2>
+      <p class="lead">“Mm.” “Okay, Amma.” “Vera enna?” Every dot is a pause, and you both know who hangs up next.</p></div>
+    <div class="beat"><h2>Maya picks up the line</h2>
+      <p class="lead">She listens, and carries the talk around each pause in your own voice.</p></div>
+    <div class="beat last"><h2>One line, all the way home</h2>
+      <p class="lead">Amma draws a kolam at the door: one line that goes round every dot and comes back to where it began.</p>
+      <button class="button another">Draw another<small>each one is a single line</small></button></div>
+  </div>
+</section>
+
 <div class="stage" id="stage" data-at="home">
   <svg class="sky" viewBox="0 0 1440 500" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g class="stars"><circle cx="1195" cy="430" r="1.5"/><circle cx="1013" cy="400" r="2"/><circle cx="95" cy="10" r="1.5"/><circle cx="1377" cy="310" r="2"/><circle cx="784" cy="173" r="1.5"/><circle cx="578" cy="260" r="1.5"/><circle cx="867" cy="285" r="2.6"/><circle cx="1416" cy="58" r="1.5"/><circle cx="1173" cy="293" r="2.6"/><circle cx="563" cy="349" r="2.6"/><circle cx="200" cy="442" r="2"/><circle cx="707" cy="57" r="2"/><circle cx="859" cy="422" r="2"/><circle cx="931" cy="368" r="1.5"/><circle cx="423" cy="368" r="2.6"/><circle cx="616" cy="59" r="1.5"/><circle cx="1225" cy="112" r="2.6"/><circle cx="758" cy="259" r="1.5"/><circle cx="1074" cy="304" r="2.6"/><circle cx="1051" cy="24" r="2.6"/><circle cx="760" cy="135" r="2.6"/><circle cx="900" cy="165" r="2"/><circle cx="1226" cy="71" r="1.5"/><circle cx="1044" cy="460" r="2.6"/><circle cx="1095" cy="111" r="1.5"/><circle cx="1265" cy="349" r="2"/><circle cx="659" cy="378" r="1.5"/><circle cx="797" cy="257" r="1.5"/><circle cx="302" cy="315" r="1.5"/><circle cx="1089" cy="16" r="1.5"/><circle cx="366" cy="18" r="2.6"/><circle cx="701" cy="295" r="2.6"/><circle cx="1290" cy="326" r="2"/><circle cx="787" cy="203" r="2.6"/><circle cx="817" cy="158" r="1.5"/><circle cx="1410" cy="260" r="1.5"/><circle cx="399" cy="226" r="2.6"/><circle cx="834" cy="59" r="2"/><circle cx="522" cy="422" r="1.5"/><circle cx="1255" cy="353" r="2"/><circle cx="935" cy="411" r="2"/><circle cx="176" cy="274" r="2"/><circle cx="984" cy="165" r="2.6"/><circle cx="857" cy="53" r="1.5"/><circle cx="1413" cy="146" r="2"/><circle cx="1018" cy="379" r="1.5"/></g></svg>
   <div class="orb"></div>
@@ -47,11 +68,10 @@
   <div class="wire" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="pole" d="M47 14V100"/><path class="pole" d="M45.6 20H48.4"/><path class="line" id="line" pathLength="100" d="M0 26Q24 62 47 18Q74 84 100 82"/><path class="pulse" pathLength="100" d="M0 26Q24 62 47 18Q74 84 100 82"/></svg>
     <i class="bird" style="--x:17%;--y:41%;--i:0"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:21%;--y:41.5%;--i:1"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:29%;--y:39%;--i:2"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:64%;--y:52.5%;--i:3"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i><i class="bird" style="--x:70%;--y:60.5%;--i:4"><svg viewBox="0 0 34 26"><path d="M2 8l7-1C10 3 14 1 18 3c5 2 7 7 8 11l7 7-10-2c-3 2-7 2-10 0C9 17 8 13 8 10z"/><path d="M15 19v6M19 19v6" stroke="currentColor" stroke-width="1.6"/></svg></i></div>
   <div class="table"></div>
-  <span class="name wrap" style="left:0;right:0">Sarvam Maya</span>
-  <div class="inner">
+    <div class="inner">
     <div class="talk" id="home">
-      <h1>Call Amma. Keep talking.</h1>
-      <p class="lead">When you run out of things to say, Maya joins the call and says the next line in your own voice.</p>
+      <h2 class="big">Your turn. Pick up.</h2>
+      <p class="lead">You choose what Maya says, or let her answer by herself.</p>
       <div class="calls">
         <button class="button main" data-call="amma">Call Amma<small>in Tanglish</small></button>
         <button class="button" data-call="nani">Call Nani<small>in Hinglish</small></button>
@@ -75,7 +95,7 @@
     </div>
     <div class="phone" aria-hidden="true">
       <svg viewBox="0 200 390 410">
-        <ellipse cx="195" cy="594" rx="215" ry="13" fill="#232f5e"/>
+        <ellipse cx="195" cy="594" rx="215" ry="13" fill="#d3ae84"/>
         <g class="cord" fill="none" stroke="#762319" stroke-width="6"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/><g stroke="#c8452f" stroke-width="3.5"><ellipse cx="40" cy="270" rx="17" ry="8"/><ellipse cx="40" cy="283" rx="17" ry="8"/><ellipse cx="40" cy="296" rx="17" ry="8"/><ellipse cx="40" cy="309" rx="17" ry="8"/><ellipse cx="40" cy="322" rx="17" ry="8"/><ellipse cx="40" cy="335" rx="17" ry="8"/><ellipse cx="40" cy="348" rx="17" ry="8"/><ellipse cx="40" cy="361" rx="17" ry="8"/><ellipse cx="40" cy="374" rx="17" ry="8"/><ellipse cx="40" cy="387" rx="17" ry="8"/><ellipse cx="40" cy="400" rx="17" ry="8"/><ellipse cx="40" cy="413" rx="17" ry="8"/><ellipse cx="40" cy="426" rx="17" ry="8"/><ellipse cx="40" cy="439" rx="17" ry="8"/></g></g>
         <clipPath id="body"><path d="M12 592C12 440 52 306 104 252H286C338 306 378 440 378 592Z"/></clipPath>
         <g clip-path="url(#body)"><path d="M0 240h390v360H0z" fill="#c8452f"/><path d="M300 240C350 330 352 470 350 600H390V240Z" fill="#a33524"/><path d="M0 600C6 440 50 300 104 252H122C74 306 38 440 36 600Z" fill="#e07f69"/></g>
