@@ -5,6 +5,11 @@ import { dots, kolam, smooth } from './kolam.js';
 const thread = document.querySelector('.thread'), pin = thread.querySelector('.pin'), canvas = thread.querySelector('canvas');
 const handset = thread.querySelector('.handset'), sun = thread.querySelector('.sun'), land = thread.querySelector('.land'), beats = [...thread.querySelectorAll('.beat')];
 const gl = !matchMedia('(prefers-reduced-motion: reduce)').matches && canvas.getContext('webgl', { antialias: true, alpha: true });
+
+// the radio's wallpaper is a kolam too
+const paper = smooth(kolam(), 700), at = (i) => `${(paper[3 * i] + 4).toFixed(2)} ${(paper[3 * i + 1] + 4).toFixed(2)}`;
+document.querySelector('.mix').style.setProperty('--paper', `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path d='M${Array.from({ length: 700 }, (_, i) => at(i)).join('L')}' fill='none' stroke='#fff' stroke-width='.1' opacity='.6'/></svg>`)}")`);
+
 if (gl) start(); // without it the page stays as plain, stacked text
 
 function start() {
@@ -83,7 +88,7 @@ function start() {
     handset.style.height = `${H * (wide ? .43 : .25)}px`;
   }
 
-  let last = 0, seen = 0, sway = 0, pushed = 0, scrolled = scrollY;
+  let air, last = 0, seen = 0, sway = 0, pushed = 0, scrolled = scrollY;
   const P = new Float32Array(3 * N), spots = new Float32Array(3 * dots.length);
   const row = dots.map((_, i) => i - (dots.length - 1) / 2);
 
@@ -156,7 +161,7 @@ function start() {
     handset.style.visibility = drop < 1 ? '' : 'hidden';
     sun.style.transform = `translate(-50%, ${ease(span(seen, .02, .24)) * H * 1.15}px)`;
     const sky = blend(colours, seen).map((v) => Math.round(v * 255));
-    pin.style.setProperty('--air', `rgb(${sky})`);
+    if (air !== (air = `rgb(${sky})`)) pin.style.setProperty('--air', air); // recolouring the hills is slow, so only when needed
     land.style.opacity = 1 - span(seen, .54, .68); land.style.transform = `translateY(${span(seen, 0, .6) * 22}%)`;
     beats.forEach((beat, i) => {
       const o = Math.min(i ? span(seen, shown[i][0], shown[i][0] + .035) : 1, 1 - span(seen, shown[i][1], shown[i][1] + .035));

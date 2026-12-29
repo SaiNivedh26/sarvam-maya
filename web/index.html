@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sarvam Maya: call home, keep talking</title>
-<meta name="description" content="Maya joins your phone call and says the next line in your own voice. Try an acted call with Amma or Nani, with no sign-in.">
+<meta name="description" content="Maya joins your phone call and says the next line in your own voice. Try an acted call with Amma, Nani or a friend, with no sign-in.">
 <meta name="theme-color" content="#cfe0ec">
 <meta property="og:title" content="Sarvam Maya: call home, keep talking">
 <meta property="og:description" content="When a call home goes quiet, Maya says the next line. Try an acted call, no sign-in.">
@@ -26,7 +26,7 @@
     <header class="wrap"><span class="name">Sarvam Maya</span><a class="chip" href="#stage">Try a call</a></header>
     <div class="beat first"><h1>Call Amma. Keep talking.</h1>
       <p class="lead">When you run out of things to say, Maya joins the call and says the next line in your own voice.</p>
-      <div class="calls"><button class="button main" data-call="amma">Call Amma</button><button class="button" data-call="nani">Call Nani</button></div></div>
+      <div class="calls"><button class="button main" data-call="amma">Call Amma</button><button class="button" data-call="karthik">Call a friend</button></div></div>
     <div class="beat"><h2>Then the call goes quiet</h2>
       <p class="lead">“Mm.” “Okay, Amma.” “Vera enna?” Every dot is a pause, and you both know who hangs up next.</p></div>
     <div class="beat"><h2>Maya picks up the line</h2>
@@ -58,8 +58,8 @@
     <path d="M138 240V178a50 46 0 0 1 100 0V240z" fill="var(--shade)"/>
     <clipPath id="pane"><path d="M144 234V179a44 40 0 0 1 88 0V234z"/></clipPath>
     <g clip-path="url(#pane)"><path class="light" d="M140 130H236V240H140z"/>
-      <g class="her"><circle cx="209" cy="180" r="9" class="hair"/><path d="M156 240c0-24 14-32 32-32s32 8 32 32z" class="saree"/><path d="M176 200h20v14h-20z" fill="#9a4f33"/><circle cx="187" cy="188" r="17" fill="#b5643f"/>
-        <path d="M169 188c-1-14 8-22 19-22s20 9 18 22c-3-8-8-12-14-13-7 5-15 7-23 13z" class="hair"/><circle cx="177" cy="184" r="1.8" fill="#c21f2c"/><g class="specs" fill="none" stroke="#3a1030" stroke-width="1.6"><circle cx="175" cy="190" r="4"/><path d="M179 190h12"/></g>
+      <g class="her"><circle cx="209" cy="180" r="9" class="hair bun"/><path d="M156 240c0-24 14-32 32-32s32 8 32 32z" class="saree"/><path d="M176 200h20v14h-20z" fill="#9a4f33"/><circle cx="187" cy="188" r="17" fill="#b5643f"/>
+        <path d="M169 188c-1-14 8-22 19-22s20 9 18 22c-3-8-8-12-14-13-7 5-15 7-23 13z" class="hair"/><circle cx="177" cy="184" r="1.8" fill="#c21f2c" class="bindi"/><g class="specs" fill="none" stroke="#3a1030" stroke-width="1.6"><circle cx="175" cy="190" r="4"/><path d="M179 190h12"/></g>
         <path d="M200 176c7 6 6 20-2 27l-5-4c4-5 4-13 1-19z" fill="#c8452f"/><path d="M216 238c2-14-4-26-14-35" stroke="#b5643f" stroke-width="8" stroke-linecap="round" fill="none"/></g></g>
     <path d="M188 138V160M144 234H232" stroke="var(--shade)" stroke-width="0"/><path d="M130 236H246V246H130z" fill="var(--roof)"/>
     <path d="M0 262H300V270H0z" fill="var(--near)"/>
@@ -71,10 +71,11 @@
     <div class="inner">
     <div class="talk" id="home">
       <h2 class="big">Your turn. Pick up.</h2>
-      <p class="lead">Dial 1 for Amma or 2 for Nani. The call is acted, and you choose what Maya says.</p>
+      <p class="lead">Dial 1, 2 or 3. Maya talks to each of them the way you do. The call is acted, and you choose her lines.</p>
       <div class="calls">
         <button class="button main" data-call="amma">Call Amma</button>
         <button class="button" data-call="nani">Call Nani</button>
+        <button class="button" data-call="karthik">Call Karthik</button>
       </div>
     </div>
     <div class="talk call" id="call" tabindex="-1" hidden>
@@ -84,6 +85,7 @@
       <div class="slips">
         <header><span id="asks"></span><label class="auto">Let Maya answer <input type="checkbox" role="switch" id="auto"></label></header>
         <p class="waiting" id="waiting"></p>
+        <div class="thinking" id="thinking" aria-hidden="true" hidden><svg viewBox="-6 -6 112 112"><circle cx="28" cy="28" r="5"/><circle cx="28" cy="72" r="5"/><circle cx="72" cy="28" r="5"/><circle cx="72" cy="72" r="5"/><path pathLength="100" d="M50.0 50.0L55.7 50.4L61.3 51.5L66.5 53.3L71.3 55.7L75.4 58.6L78.7 61.9L81.3 65.4L83.0 69.1L83.8 72.6L83.7 75.9L82.8 78.8L81.1 81.1L78.8 82.8L75.9 83.7L72.6 83.8L69.1 83.0L65.4 81.3L61.9 78.7L58.6 75.4L55.7 71.3L53.3 66.5L51.5 61.3L50.4 55.7L50.0 50.0L50.4 44.3L51.5 38.7L53.3 33.5L55.7 28.7L58.6 24.6L61.9 21.3L65.4 18.7L69.1 17.0L72.6 16.2L75.9 16.3L78.8 17.2L81.1 18.9L82.8 21.2L83.7 24.1L83.8 27.4L83.0 30.9L81.3 34.6L78.7 38.1L75.4 41.4L71.3 44.3L66.5 46.7L61.3 48.5L55.7 49.6L50.0 50.0L44.3 49.6L38.7 48.5L33.5 46.7L28.7 44.3L24.6 41.4L21.3 38.1L18.7 34.6L17.0 30.9L16.2 27.4L16.3 24.1L17.2 21.2L18.9 18.9L21.2 17.2L24.1 16.3L27.4 16.2L30.9 17.0L34.6 18.7L38.1 21.3L41.4 24.6L44.3 28.7L46.7 33.5L48.5 38.7L49.6 44.3L50.0 50.0L49.6 55.7L48.5 61.3L46.7 66.5L44.3 71.3L41.4 75.4L38.1 78.7L34.6 81.3L30.9 83.0L27.4 83.8L24.1 83.7L21.2 82.8L18.9 81.1L17.2 78.8L16.3 75.9L16.2 72.6L17.0 69.1L18.7 65.4L21.3 61.9L24.6 58.6L28.7 55.7L33.5 53.3L38.7 51.5L44.3 50.4L50.0 50.0Z"/></svg><i></i><i></i><i></i></div>
         <div class="replies" id="replies"></div>
       </div>
     </div>
@@ -136,6 +138,7 @@
   <p class="lead">Turn the dial to hear one line in six mixes.</p>
   <p class="said" id="said" aria-live="polite">I’ll call you this weekend, okay?</p>
   <div class="radio">
+    <i class="antenna"></i><i class="rings" aria-hidden="true"><b></b><b></b><b></b></i>
     <canvas class="speaker" aria-hidden="true"></canvas>
     <div class="glass">
       <ol aria-hidden="true"><li>Tanglish</li><li>Hinglish</li><li>Manglish</li><li>Tenglish</li><li>Kanglish</li><li>Benglish</li></ol>
@@ -144,6 +147,14 @@
     </div>
     <div class="knob" aria-hidden="true"></div>
   </div>
+  <svg class="props" viewBox="0 0 208 230" aria-hidden="true">
+      <g fill="none" stroke-linecap="round"><path d="M150 210C146 150 152 110 144 62M150 200C160 160 176 140 180 96M150 200C142 165 124 150 116 118" stroke="#3f8a5b" stroke-width="5"/></g>
+      <path d="M149 140c-22-2-30-14-32-26 18 0 30 8 32 26zM150 120c18-2 28-12 30-26-18 2-29 10-30 26zM153 168c16 2 28-4 34-18-16-2-29 4-34 18z" fill="#2f7a4e"/>
+      <circle cx="144" cy="54" r="20.0" fill="#e8871e"/><circle cx="144" cy="54" r="14.4" fill="#f5a62f"/><circle cx="144" cy="54" r="8.0" fill="#ffc861"/><circle cx="182" cy="88" r="16.0" fill="#e8871e"/><circle cx="182" cy="88" r="11.5" fill="#f5a62f"/><circle cx="182" cy="88" r="6.4" fill="#ffc861"/><circle cx="114" cy="110" r="17.0" fill="#e8871e"/><circle cx="114" cy="110" r="12.2" fill="#f5a62f"/><circle cx="114" cy="110" r="6.8" fill="#ffc861"/>
+      <path d="M118 172h64l-9 56h-46z" fill="#c98a3c"/><path d="M112 164h76v14h-76z" fill="#e0a653"/><path d="M160 178h21l-8 50h-18z" fill="#000" opacity=".12"/>
+      <g class="steam" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M38 108c-9-12 9-18 0-32"/><path d="M58 104c-9-12 9-18 0-32"/></g>
+      <path d="M22 128h52l-8 74H30z" fill="#ccd3de"/><path d="M58 128h16l-8 74H54z" fill="#a4aebd"/><ellipse cx="48" cy="128" rx="28" ry="6" fill="#eef2f6"/><ellipse cx="48" cy="128" rx="23" ry="4" fill="#a9693c"/>
+      <path d="M2 186h92l-12 42H14z" fill="#dde3eb"/><path d="M66 186h28l-12 42H60z" fill="#aeb8c6"/><path d="M-2 180H98v9H-2z" fill="#f3f6f9"/></svg>
 </div></section>
 
 <section class="app"><div class="wrap">

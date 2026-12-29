@@ -17,20 +17,8 @@
       "text": "Saptachu ma. Neenga saptingala?",
       "english": "I have, Ma. Have you?",
       "say": "சாப்டாச்சு மா. நீங்க சாப்டீங்களா?"
-     },
-     {
-      "text": "Innum illa ma, ippo dhaan work mudinjudhu.",
-      "english": "Not yet, Ma. Work only just finished.",
-      "say": "இன்னும் இல்ல மா, இப்போ தான் work முடிஞ்சுது.",
-      "todo": "Eat something"
-     },
-     {
-      "text": "Dosa saapten ma, aana unga dosa madhiri illa.",
-      "english": "I had dosa, Ma, but not like yours.",
-      "say": "தோசை சாப்டேன் மா, ஆனா உங்க தோசை மாதிரி இல்ல."
      }
     ],
-    "pick": 0,
     "noted": "She asked if you had eaten."
    },
    {
@@ -109,20 +97,8 @@
       "text": "Haan Nani, abhi khaya. Aapne khaya?",
       "english": "Yes Nani, just now. Have you?",
       "say": "हाँ नानी, अभी खाया। आपने खाया?"
-     },
-     {
-      "text": "Abhi nahi Nani, bas thodi der mein.",
-      "english": "Not yet, Nani. In a little while.",
-      "say": "अभी नहीं नानी, बस थोड़ी देर में।",
-      "todo": "Eat something"
-     },
-     {
-      "text": "Maggi khayi Nani, daantna mat.",
-      "english": "I had Maggi, Nani. Don't scold me.",
-      "say": "मैगी खाई नानी, डाँटना मत।"
      }
     ],
-    "pick": 0,
     "noted": "She asked if you had eaten."
    },
    {
@@ -181,6 +157,86 @@
     "text": "Theek hai beta. Khush raho, jaldi phone karna.",
     "english": "All right, dear. Stay happy, and call soon.",
     "say": "ठीक है बेटा। खुश रहो, जल्दी phone करना।"
+   }
+  ]
+ },
+ "karthik": {
+  "name": "Karthik",
+  "mix": "Tanglish",
+  "language": "ta-IN",
+  "voice": "ilango_ta_customer",
+  "yours": "arun_ta_customer",
+  "mood": "Seemed excited",
+  "next": "How was the match?",
+  "turns": [
+   {
+    "text": "Dei machan, uyiroda irukkiya?",
+    "english": "Dude, are you still alive?",
+    "say": "டேய் மச்சான், உயிரோட இருக்கியா?",
+    "replies": [
+     {
+      "text": "Irukken da, work la maatikitten.",
+      "english": "Alive, man. Just stuck at work.",
+      "say": "இருக்கேன் டா, work-ல மாட்டிக்கிட்டேன்."
+     }
+    ],
+    "noted": "He asked where you’d been."
+   },
+   {
+    "text": "Saturday match ku ticket eduthutten. Varuviya?",
+    "english": "I got tickets for Saturday’s match. Coming?",
+    "say": "Saturday match-க்கு ticket எடுத்துட்டேன். வருவியா?",
+    "replies": [
+     {
+      "text": "Kandippa da, snacks en selavu.",
+      "english": "For sure, man. Snacks are on me.",
+      "say": "கண்டிப்பா டா, snacks என் செலவு.",
+      "todo": "Keep Saturday free for the match"
+     },
+     {
+      "text": "Saturday work irukku da, try panren.",
+      "english": "I’ve got work on Saturday, man. I’ll try.",
+      "say": "Saturday work இருக்கு டா, try பண்றேன்.",
+      "todo": "See if you can get Saturday off"
+     },
+     {
+      "text": "Ticket evlo aachu? Ippove anuppuren.",
+      "english": "How much was the ticket? I’ll send it now.",
+      "say": "Ticket எவ்ளோ ஆச்சு? இப்போவே அனுப்புறேன்.",
+      "todo": "Send Karthik the ticket money"
+     }
+    ],
+    "pick": 0,
+    "noted": "He has tickets for Saturday’s match."
+   },
+   {
+    "text": "Seri da. Apparam, new job epdi pogudhu?",
+    "english": "Cool. So, how’s the new job going?",
+    "say": "சரி டா. அப்புறம், new job எப்படி போகுது?",
+    "replies": [
+     {
+      "text": "Semma da, team nalla irukku.",
+      "english": "It’s great, man. Nice team.",
+      "say": "செம்ம டா, team நல்லா இருக்கு."
+     },
+     {
+      "text": "Konjam tension da, nerla solren.",
+      "english": "A bit stressful, man. I’ll tell you in person.",
+      "say": "கொஞ்சம் tension டா, நேர்ல சொல்றேன்."
+     },
+     {
+      "text": "Adha vidu, nee epdi irukka?",
+      "english": "Forget that. How are you?",
+      "say": "அத விடு, நீ எப்படி இருக்க?"
+     }
+    ],
+    "pick": 0,
+    "noted": "He asked about your new job."
+   },
+   {
+    "text": "Seri machan, apparam pesalaam. Bye da!",
+    "english": "All right, talk later. Bye!",
+    "say": "சரி மச்சான், அப்புறம் பேசலாம். Bye டா!"
    }
   ]
  }

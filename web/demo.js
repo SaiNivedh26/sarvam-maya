@@ -35,15 +35,27 @@ async function speak(name, text, who) {
   delete stage.dataset.talking;
 }
 
-function add(said, mine) {
-  $('lines').append(line('li', said, { className: mine ? 'mine' : '' }));
+function add(said, by) { // by: 'you', 'maya' or, for the person you called, nothing
+  $('lines').append(line('li', said, { className: by ?? '' }));
   $('lines').scrollTop = $('lines').scrollHeight;
+}
+
+/** You both go quiet, and Maya joins: from here the scene and her lines are red, where yours were blue. */
+async function join(over) {
+  const pause = make('li', { className: 'quiet' }, make('i'), make('i'), make('i'));
+  $('lines').append(pause); $('lines').scrollTop = $('lines').scrollHeight;
+  $('asks').textContent = 'You’ve run out of things to say';
+  await wait(1900);
+  if (over()) return;
+  pause.remove();
+  stage.dataset.maya = '';
+  $('mix').textContent = 'Maya is on the line';
 }
 
 /** Resolves to the reply that was tapped, or to Maya's own pick when she answers by herself. */
 function pickReply(turn) {
   $('asks').textContent = 'What should Maya say?';
-  $('waiting').hidden = true;
+  $('waiting').hidden = $('thinking').hidden = true;
   return new Promise((done) => {
     choose = (i) => { choose = null; $('replies').replaceChildren(); $('waiting').hidden = false; done(i); };
     $('replies').replaceChildren(...turn.replies.map((r, i) => line('button', r, { className: 'reply', onclick: () => choose?.(i) })));
@@ -53,15 +65,16 @@ function pickReply(turn) {
 }
 
 async function call(who) {
-  const mine = ++run, them = (await calls)[who], heard = [];
+  const mine = ++run, all = await calls, them = all[who], heard = [];
   const over = () => mine !== run;
   if (over()) return;
-  last = { who, them, heard, said: [] };
+  last = { who, all, them, heard, said: [] };
   $('who').textContent = them.name;
   $('mix').textContent = `Ringing, in ${them.mix}`;
-  $('asks').textContent = 'Maya is listening';
-  $('waiting').textContent = `Three replies appear when ${them.name} stops talking.`;
-  $('waiting').hidden = false;
+  $('asks').textContent = 'Calling';
+  $('waiting').textContent = 'Just the two of you for now.';
+  $('waiting').hidden = false; $('thinking').hidden = true;
+  delete stage.dataset.maya;
   $('lines').replaceChildren(); $('replies').replaceChildren();
   stage.dataset.who = who;
   show('call');
@@ -73,14 +86,24 @@ async function call(who) {
   $('mix').textContent = `On the call, in ${them.mix}`;
   for (const [i, turn] of them.turns.entries()) {
     $('asks').textContent = `${them.name} is talking`;
-    add(turn, false); heard.push(turn);
+    add(turn); heard.push(turn);
     await speak(`${who}-${i}`, turn.text, 'them');
     if (over()) return;
     if (!turn.replies) break;
-    const j = await pickReply(turn);
+    const yours = turn.replies.length === 1; // the first answer is your own
+    if (!yours) {
+      if (!('maya' in stage.dataset)) await join(over);
+      if (over()) return;
+      $('asks').textContent = 'Maya is thinking';
+      $('waiting').hidden = true; $('thinking').hidden = false;
+      await wait(1500);
+      if (over()) return;
+    }
+    const j = yours ? 0 : await pickReply(turn);
     if (over()) return;
-    $('asks').textContent = 'Maya is talking';
-    add(turn.replies[j], true); last.said.push(turn.replies[j]);
+    $('asks').textContent = yours ? 'You’re talking' : 'Maya is talking';
+    $('waiting').textContent = yours ? 'Just the two of you for now.' : `${them.name} hears your own voice.`;
+    add(turn.replies[j], yours ? 'you' : 'maya'); last.said.push(turn.replies[j]);
     await speak(`${who}-${i}-${j}`, turn.replies[j].text, 'you');
     await wait(350);
     if (over()) return;
@@ -101,9 +124,9 @@ function hangUp() {
   if (todo.length) paper.append(make('div', {}, make('h3', { textContent: 'To do' }),
     ...todo.map((t) => make('label', {}, make('input', { type: 'checkbox' }), t))));
   if (heard.length === them.turns.length) paper.append(make('div', {}, make('h3', { textContent: 'Ask next time' }), make('p', { textContent: them.next })));
-  const other = who === 'amma' ? ['nani', 'Call Nani'] : ['amma', 'Call Amma'];
-  $('again').dataset.call = other[0];
-  $('again').textContent = other[1];
+  const all = Object.entries(last.all), [next, { name }] = all[(all.findIndex(([w]) => w === who) + 1) % all.length];
+  $('again').dataset.call = next;
+  $('again').textContent = `Call ${name}`;
   show('receipt');
   $('receipt').focus({ preventScroll: true });
   stage.scrollIntoView();
@@ -137,7 +160,7 @@ function tone(hz, at, long, loud) {
 }
 const ring = () => { for (const at of [.1, .7]) { tone(400, at, .4, .06); tone(425, at, .4, .06); } }; // two short rings, as phones in India do
 
-// ----- the dial: a hole turns to the finger stop and back. 1 is Amma, 2 is Nani -----
+// ----- the dial: a hole turns to the finger stop and back. 1 is Amma, 2 is Nani, 3 is Karthik -----
 let turning = false;
 $('dial').onclick = async (e) => {
   const digit = e.target.closest('.hole')?.dataset.digit;
@@ -147,20 +170,22 @@ $('dial').onclick = async (e) => {
   for (let i = 0; i < pulses; i++) tone(1300, (there + 90 + i * 95) / 1000, .004, .12);
   await move($('dial'), [{ transform: 'none', easing: 'ease-in-out' }, { transform: `rotate(${turn}deg)`, offset: there / (there + back) }, { transform: 'none' }], there + back);
   turning = false;
-  if (digit === '1') call('amma'); else if (digit === '2') call('nani');
+  const who = ['amma', 'nani', 'karthik'][digit - 1];
+  if (who) call(who);
 };
 
 // ----- the radio: tuning gives static, and letting go settles on the nearest mix and plays it -----
 const tapes = fetch('tapes.json').then((r) => r.json()), player = new Audio(), radio = document.querySelector('.radio');
 const tune = $('tune'), stations = [...radio.querySelectorAll('li')], speaker = radio.querySelector('.speaker'), pen = speaker.getContext('2d');
+const hues = ['#c8452f', '#dd8a1f', '#2f8a63', '#a63a78', '#3d53a3', '#1c7f88'];
 let hiss, ear;
 
 /** Rings of holes, each opened wider by the voice as it passes outwards. */
 const loud = Array(12).fill(0);
 function drawSpeaker() {
   const size = speaker.width = speaker.height = 544;
-  pen.fillStyle = '#f0a48f';
-  for (let ring = 0; ring < 9; ring++) for (let i = 0, n = ring * 6 || 1; i < n; i++) {
+  let i, n;
+  for (let ring = 0; ring < 9; ring++) for (pen.fillStyle = ['#fff1c9', '#ffc24b', '#ff9e7a'][ring % 3], i = 0, n = ring * 6 || 1; i < n; i++) {
     const a = i / n * Math.PI * 2 + ring * .26, far = ring * 27.5;
     pen.beginPath(); pen.arc(size / 2 + Math.cos(a) * far, size / 2 + Math.sin(a) * far, 5.5 + Math.min(7, loud[ring] * 34), 0, 7); pen.fill();
   }
@@ -169,6 +194,7 @@ function listen() {
   if (ear) {
     const wave = new Uint8Array(ear.fftSize); ear.getByteTimeDomainData(wave);
     loud.unshift(Math.sqrt(wave.reduce((sum, v) => sum + (v - 128) ** 2, 0) / wave.length) / 128); loud.pop();
+    radio.style.setProperty('--loud', Math.min(.35, loud[0]).toFixed(3)); // the radio bounces with it
     drawSpeaker();
   }
   if (radio.classList.contains('playing') || loud.some((v) => v > .004)) requestAnimationFrame(listen);
@@ -176,7 +202,9 @@ function listen() {
 
 function turnTo(at) {
   at = Math.max(-.5, Math.min(5.5, at));
+  const near = Math.max(0, Math.min(4, Math.floor(at))), part = Math.max(0, Math.min(1, at - near));
   tune.value = at; radio.style.setProperty('--at', at);
+  radio.closest('.mix').style.setProperty('--hue', `color-mix(in oklab, ${hues[near]}, ${hues[near + 1]} ${(part * 100).toFixed()}%)`);
   stations.forEach((s, i) => s.classList.toggle('on', Math.abs(i - at) < .2));
 }
 function tuning(at) {
