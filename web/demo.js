@@ -226,13 +226,16 @@ async function settle() {
     audio.createMediaElementSource(player).connect(ear).connect(audio.destination);
   }
   audio.resume();
+  radio.classList.add('used');
   player.src = `voice/tape-${name.toLowerCase()}.mp3`;
-  player.play().then(() => { radio.classList.add('playing'); listen(); }, () => {});
+  player.play().then(() => { radio.classList.add('playing'); $('play').ariaLabel = 'Stop'; listen(); }, () => {});
   $('said').textContent = (await tapes)[name.toLowerCase()].text;
 }
-player.onended = player.onpause = player.onerror = () => radio.classList.remove('playing');
+player.onended = player.onpause = player.onerror = () => { radio.classList.remove('playing'); $('play').ariaLabel = 'Play'; };
 tune.oninput = () => tuning(+tune.value);
 tune.onchange = settle;
+tune.onclick = () => { if (player.paused) settle(); }; // tapping the mix it is already on plays it again
+$('play').onclick = speaker.onclick = () => player.paused ? settle() : player.pause();
 tune.onkeydown = (e) => { // one press, one station
   const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
   if (by) { e.preventDefault(); turnTo(Math.max(0, Math.min(5, Math.round(+tune.value) + by))); settle(); }
@@ -245,7 +248,7 @@ knob.onpointerdown = (e) => {
   knob.onpointermove = (p) => { const now = angle(p); at = Math.max(-.5, Math.min(5.5, at + (((now - last + 540) % 360) - 180) / 50)); last = now; moved = true; tuning(at); };
   knob.onpointerup = knob.onpointercancel = () => { knob.onpointermove = knob.onpointerup = knob.onpointercancel = null; if (!moved) turnTo((Math.round(at) + 1) % 6); settle(); }; // a plain tap goes to the next mix
 };
-drawSpeaker();
+drawSpeaker(); turnTo(0);
 
 // ----- the goodbye: each line is a stretch of scroll. She lifts the receiver again, you nearly put it down -----
 const bye = $('bye'), byes = [...bye.querySelectorAll('li')];

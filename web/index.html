@@ -135,15 +135,15 @@
 
 <section class="mix"><div class="wrap">
   <h2>She talks the way your house talks</h2>
-  <p class="lead">Turn the dial to hear one line in six mixes.</p>
+  <p class="lead">Press play, or tap any mix on the dial.</p>
   <p class="said" id="said" aria-live="polite">I’ll call you this weekend, okay?</p>
   <div class="radio">
     <i class="antenna"></i><i class="rings" aria-hidden="true"><b></b><b></b><b></b></i>
-    <canvas class="speaker" aria-hidden="true"></canvas>
+    <canvas class="speaker" aria-hidden="true"></canvas><button class="play" id="play" aria-label="Play"></button>
     <div class="glass">
       <ol aria-hidden="true"><li>Tanglish</li><li>Hinglish</li><li>Manglish</li><li>Tenglish</li><li>Kanglish</li><li>Benglish</li></ol>
       <i class="needle"></i>
-      <input type="range" id="tune" min="-.5" max="5.5" step=".01" value="-.36" aria-label="Language mix" aria-valuetext="Not tuned yet">
+      <input type="range" id="tune" min="-.5" max="5.5" step=".01" value="0" aria-label="Language mix" aria-valuetext="Tanglish">
     </div>
     <div class="knob" aria-hidden="true"></div>
   </div>
