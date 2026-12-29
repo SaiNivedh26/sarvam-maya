@@ -95,15 +95,15 @@ function hangUp() {
   if (!heard.length) return show('home');
   const todo = said.map((r) => r.todo).filter(Boolean), paper = $('paper');
   paper.replaceChildren(
-    make('h2', {}, make('small', { textContent: 'Sarvam Maya' }), them.name),
+    make('h2', { textContent: them.name }),
     make('div', {}, make('p', { textContent: heard.map((t) => t.noted).filter(Boolean).join(' ') }),
       ...(heard.length > 1 ? [make('p', { className: 'mood', textContent: them.mood })] : [])));
   if (todo.length) paper.append(make('div', {}, make('h3', { textContent: 'To do' }),
     ...todo.map((t) => make('label', {}, make('input', { type: 'checkbox' }), t))));
   if (heard.length === them.turns.length) paper.append(make('div', {}, make('h3', { textContent: 'Ask next time' }), make('p', { textContent: them.next })));
-  const other = who === 'amma' ? ['nani', 'Call Nani', 'in Hinglish'] : ['amma', 'Call Amma', 'in Tanglish'];
+  const other = who === 'amma' ? ['nani', 'Call Nani'] : ['amma', 'Call Amma'];
   $('again').dataset.call = other[0];
-  $('again').replaceChildren(other[1], make('small', { textContent: other[2] }));
+  $('again').textContent = other[1];
   show('receipt');
   $('receipt').focus({ preventScroll: true });
   stage.scrollIntoView();
@@ -150,29 +150,73 @@ $('dial').onclick = async (e) => {
   if (digit === '1') call('amma'); else if (digit === '2') call('nani');
 };
 
-// ----- the radio -----
+// ----- the radio: tuning gives static, and letting go settles on the nearest mix and plays it -----
 const tapes = fetch('tapes.json').then((r) => r.json()), player = new Audio(), radio = document.querySelector('.radio');
-player.onended = player.onpause = player.onerror = () => radio.classList.remove('playing');
-document.querySelector('.rack').onclick = async (e) => {
-  const tape = e.target.closest('.tape');
-  if (!tape) return;
-  const line = (await tapes)[tape.dataset.tape], colour = tape.style.getPropertyValue('--tape');
-  player.src = `voice/tape-${tape.dataset.tape}.mp3`;
-  player.load();
-  if (!tape.classList.contains('in')) {
-    document.querySelector('.tape.in')?.classList.remove('in');
-    const from = tape.getBoundingClientRect(), to = radio.querySelector('.deck').getBoundingClientRect(), flying = tape.cloneNode(true);
-    Object.assign(flying.style, { position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, zIndex: 9, pointerEvents: 'none' });
-    document.body.append(flying); tape.classList.add('in');
-    await move(flying, [{ transform: 'none' }, { transform: `translate(${to.left - from.left + (to.width - from.width) / 2}px, ${to.top - from.top + (to.height - from.height) / 2}px) scale(${to.width / from.width})` }], 480, 'ease-in-out');
-    flying.remove();
-    radio.style.setProperty('--tape', colour);
-    $('label').textContent = tape.textContent;
-    tone(180, 0, .03, .2);
+const tune = $('tune'), stations = [...radio.querySelectorAll('li')], speaker = radio.querySelector('.speaker'), pen = speaker.getContext('2d');
+let hiss, ear;
+
+/** Rings of holes, each opened wider by the voice as it passes outwards. */
+const loud = Array(12).fill(0);
+function drawSpeaker() {
+  const size = speaker.width = speaker.height = 544;
+  pen.fillStyle = '#f0a48f';
+  for (let ring = 0; ring < 9; ring++) for (let i = 0, n = ring * 6 || 1; i < n; i++) {
+    const a = i / n * Math.PI * 2 + ring * .26, far = ring * 27.5;
+    pen.beginPath(); pen.arc(size / 2 + Math.cos(a) * far, size / 2 + Math.sin(a) * far, 5.5 + Math.min(7, loud[ring] * 34), 0, 7); pen.fill();
   }
-  $('now').textContent = line.text;
-  radio.classList.add('playing');
-  player.play().catch(player.onerror);
+}
+function listen() {
+  if (ear) {
+    const wave = new Uint8Array(ear.fftSize); ear.getByteTimeDomainData(wave);
+    loud.unshift(Math.sqrt(wave.reduce((sum, v) => sum + (v - 128) ** 2, 0) / wave.length) / 128); loud.pop();
+    drawSpeaker();
+  }
+  if (radio.classList.contains('playing') || loud.some((v) => v > .004)) requestAnimationFrame(listen);
+}
+
+function turnTo(at) {
+  at = Math.max(-.5, Math.min(5.5, at));
+  tune.value = at; radio.style.setProperty('--at', at);
+  stations.forEach((s, i) => s.classList.toggle('on', Math.abs(i - at) < .2));
+}
+function tuning(at) {
+  player.pause(); turnTo(at);
+  audio ??= new AudioContext(); audio.resume();
+  if (!hiss && sound) {
+    const noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate), g = audio.createGain();
+    noise.getChannelData(0).forEach((_, i, all) => { all[i] = Math.random() * 2 - 1; });
+    hiss = audio.createBufferSource(); hiss.buffer = noise; hiss.loop = true; g.gain.value = .025;
+    hiss.connect(g).connect(audio.destination); hiss.start();
+  }
+}
+async function settle() {
+  const at = Math.max(0, Math.min(5, Math.round(tune.value))), name = stations[at].textContent;
+  hiss?.stop(); hiss = null; turnTo(at);
+  tune.setAttribute('aria-valuetext', name);
+  if (!ear) { // the speaker listens to the same voice you hear
+    audio ??= new AudioContext(); ear = audio.createAnalyser(); ear.fftSize = 512;
+    audio.createMediaElementSource(player).connect(ear).connect(audio.destination);
+  }
+  audio.resume();
+  player.src = `voice/tape-${name.toLowerCase()}.mp3`;
+  player.play().then(() => { radio.classList.add('playing'); listen(); }, () => {});
+  $('said').textContent = (await tapes)[name.toLowerCase()].text;
+}
+player.onended = player.onpause = player.onerror = () => radio.classList.remove('playing');
+tune.oninput = () => tuning(+tune.value);
+tune.onchange = settle;
+tune.onkeydown = (e) => { // one press, one station
+  const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+  if (by) { e.preventDefault(); turnTo(Math.max(0, Math.min(5, Math.round(+tune.value) + by))); settle(); }
 };
+const knob = radio.querySelector('.knob');
+knob.onpointerdown = (e) => {
+  knob.setPointerCapture(e.pointerId);
+  const box = knob.getBoundingClientRect(), angle = (p) => Math.atan2(p.clientY - box.y - box.height / 2, p.clientX - box.x - box.width / 2) * 180 / Math.PI;
+  let last = angle(e), at = +tune.value, moved = false;
+  knob.onpointermove = (p) => { const now = angle(p); at = Math.max(-.5, Math.min(5.5, at + (((now - last + 540) % 360) - 180) / 50)); last = now; moved = true; tuning(at); };
+  knob.onpointerup = knob.onpointercancel = () => { knob.onpointermove = knob.onpointerup = knob.onpointercancel = null; if (!moved) turnTo((Math.round(at) + 1) % 6); settle(); }; // a plain tap goes to the next mix
+};
+drawSpeaker();
 
 if (window.early) call(window.early); // they tapped while this was still loading

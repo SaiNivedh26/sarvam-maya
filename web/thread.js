@@ -77,7 +77,7 @@ function start() {
     canvas.width = W * sharp; canvas.height = H * sharp;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gap = Math.max(.17, aspect * .086);
-    hang = wide ? { x: aspect * .59, y: .12, r: .13, turns: 17 } : { x: aspect * .14, y: .6, r: .05, turns: 12 };
+    hang = wide ? { x: aspect * .59, y: .12, r: .13, turns: 17 } : { x: aspect * .12, y: .6, r: .05, turns: 12 };
     size = wide ? Math.min(.245, aspect * .135) : Math.min(H < 760 ? .094 : .115, aspect * .25);
     middle = wide ? { x: aspect * .46, y: 0 } : { x: 0, y: .36 };
     handset.style.height = `${H * (wide ? .43 : .25)}px`;

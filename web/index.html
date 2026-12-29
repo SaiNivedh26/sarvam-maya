@@ -25,15 +25,14 @@
     <header class="wrap"><span class="name">Sarvam Maya</span><a class="chip" href="#stage">Try a call</a></header>
     <div class="beat first"><h1>Call Amma. Keep talking.</h1>
       <p class="lead">When you run out of things to say, Maya joins the call and says the next line in your own voice.</p>
-      <div class="calls"><button class="button main" data-call="amma">Call Amma<small>in Tanglish</small></button><button class="button" data-call="nani">Call Nani<small>in Hinglish</small></button></div>
-      <p class="small">An acted call, with sound. No sign-in.</p></div>
+      <div class="calls"><button class="button main" data-call="amma">Call Amma</button><button class="button" data-call="nani">Call Nani</button></div></div>
     <div class="beat"><h2>Then the call goes quiet</h2>
       <p class="lead">“Mm.” “Okay, Amma.” “Vera enna?” Every dot is a pause, and you both know who hangs up next.</p></div>
     <div class="beat"><h2>Maya picks up the line</h2>
       <p class="lead">She listens, and carries the talk around each pause in your own voice.</p></div>
     <div class="beat last"><h2>One line, all the way home</h2>
       <p class="lead">Amma draws a kolam at the door: one line that goes round every dot and comes back to where it began.</p>
-      <button class="button another">Draw another<small>each one is a single line</small></button></div>
+      <button class="button another">Draw another</button></div>
   </div>
 </section>
 
@@ -71,11 +70,10 @@
     <div class="inner">
     <div class="talk" id="home">
       <h2 class="big">Your turn. Pick up.</h2>
-      <p class="lead">You choose what Maya says, or let her answer by herself.</p>
+      <p class="lead">Dial 1 for Amma or 2 for Nani. The call is acted, and you choose what Maya says.</p>
       <div class="calls">
-        <button class="button main" data-call="amma">Call Amma<small>in Tanglish</small></button>
-        <button class="button" data-call="nani">Call Nani<small>in Hinglish</small></button>
-        <p class="small">Or dial 1 for Amma, 2 for Nani. It’s acted, with sound, and needs no sign-in.</p>
+        <button class="button main" data-call="amma">Call Amma</button>
+        <button class="button" data-call="nani">Call Nani</button>
       </div>
     </div>
     <div class="talk call" id="call" tabindex="-1" hidden>
@@ -91,7 +89,7 @@
     <div class="talk receipt" id="receipt" tabindex="-1" hidden>
       <div class="slot"><div class="paper" id="paper"></div></div>
       <div class="printer"></div>
-      <div class="calls"><button class="button main" id="again"></button><a class="button" href="#how">How a real call works<small>step by step</small></a></div>
+      <div class="calls"><button class="button main" id="again"></button><a class="button" href="#how">How a real call works</a></div>
     </div>
     <div class="phone" aria-hidden="true">
       <svg viewBox="0 200 390 410">
@@ -115,40 +113,43 @@
 
 <section class="how" id="how">
   <div class="wrap"><div class="exit"></div><div class="unroll"><div class="bill paper">
-    <h2>Phone bill<small>for one real call with Maya on the line</small></h2>
+    <h2>Phone bill for one real call</h2>
     <table>
-      <thead><tr><th scope="col">What happens</th><th scope="col">Who does it</th></tr></thead>
       <tbody>
-        <tr><td><b>You call home</b><span>Dial or answer on your Android phone, as you always do.</span></td><td>You</td></tr>
-        <tr><td><b>Maya joins</b><span>She rings your phone and the app merges the two calls.</span></td><td>Twilio</td></tr>
-        <tr><td><b>She listens</b><span>Their words become text, even when Tamil and English share a sentence.</span></td><td>Saaras</td></tr>
-        <tr><td><b>She writes three replies</b><span>In your words, for this person. Say one yourself, or let her answer.</span></td><td>DeepSeek on Token Factory</td></tr>
-        <tr><td><b>They hear your voice</b><span>It’s cloned from your own recordings. Tap Stop AI and she goes quiet.</span></td><td>Voice cloning</td></tr>
-        <tr><td><b>A receipt prints</b><span>What they told you, what you promised, and what to ask next time.</span></td><td>Token Factory</td></tr>
-        <tr><td><b>Her lines get marked</b><span>A second model scores how much she sounded like a friend, so she never marks her own work.</span></td><td>Sarvam 105B</td></tr>
+        <tr><th scope="row">You call home</th><td>You</td></tr>
+        <tr><th scope="row">Maya joins the call</th><td>Twilio</td></tr>
+        <tr><th scope="row">She follows mixed Tamil and English</th><td>Saaras</td></tr>
+        <tr><th scope="row">She writes three replies</th><td>DeepSeek</td></tr>
+        <tr><th scope="row">They hear your own voice</th><td>Voice cloning</td></tr>
+        <tr><th scope="row">A receipt prints what you promised</th><td>Token Factory</td></tr>
+        <tr><th scope="row">A second model marks her lines</th><td>Sarvam 105B</td></tr>
       </tbody>
-      <tfoot><tr><td>Amount due</td><td>One more call, soon</td></tr></tfoot>
+      <tfoot><tr><th scope="row">Amount due</th><td>One more call</td></tr></tfoot>
     </table>
   </div></div></div>
 </section>
 
 <section class="mix"><div class="wrap">
   <h2>She talks the way your house talks</h2>
-  <p>Put in a cassette. Each one says “I’ll call you this weekend, okay?” in a different mix.</p>
-  <div class="player">
-    <div><svg class="radio" viewBox="58 92 216 136" aria-hidden="true"><path d="M92 124v-14c0-8 5-13 13-13h122c8 0 13 5 13 13v14" fill="none" stroke="#762319" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M80,118h172a14,14 0 0 1 14,14v78a14,14 0 0 1 -14,14h-172a14,14 0 0 1 -14,-14v-78a14,14 0 0 1 14,-14z" fill="#c8452f"/><path d="M252 118c8 0 14 6 14 14v78c0 8-6 14-14 14h-20c8-28 8-78 0-106z" fill="#a33524"/><path d="M80 118h150v7H78c-4 0-6 3-6 8v78c-4-3-6-6-6-11v-68c0-8 6-14 14-14z" fill="#e07f69"/><path d="M98,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M122,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M146,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/><path d="M170,110h14a2,2 0 0 1 2,2v5a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-5a2,2 0 0 1 2,-2z" fill="#FFF1C9"/>
-      <g class="deck"><path d="M92,136h82a8,8 0 0 1 8,8v46a8,8 0 0 1 -8,8h-82a8,8 0 0 1 -8,-8v-46a8,8 0 0 1 8,-8z" fill="var(--tape, #5b5e6e)"/><rect x="92" y="141" width="82" height="13" rx="2" fill="#fff"/><text id="label" x="133" y="151"></text><path d="M99,157h68a5,5 0 0 1 5,5v14a5,5 0 0 1 -5,5h-68a5,5 0 0 1 -5,-5v-14a5,5 0 0 1 5,-5z" fill="#3A1030"/>
-      <g class="reel" style="transform-origin:114px 169px"><circle cx="114" cy="169" r="8" fill="#fff1c9"/><path d="M114 163v12M108 169h12" stroke="#3a1030" stroke-width="2.4"/></g><g class="reel" style="transform-origin:152px 169px"><circle cx="152" cy="169" r="8" fill="#fff1c9"/><path d="M152 163v12M146 169h12" stroke="#3a1030" stroke-width="2.4"/></g></g><path d="M192,168a30,30 0 1 0 60,0a30,30 0 1 0 -60,0z" fill="#762319"/><path d="M201.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M201.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M201.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M210.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M210.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M210.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M210.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M210.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M219.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M219.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M219.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M219.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M219.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M228.4,150a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M228.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M228.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M228.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M228.4,186a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M237.4,159a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M237.4,168a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/><path d="M237.4,177a2.6,2.6 0 1 0 5.2,0a2.6,2.6 0 1 0 -5.2,0z" fill="#e07f69"/></svg><p class="now" id="now" role="status">No cassette in yet</p></div>
-    <div class="rack"><button class="tape" data-tape="tanglish" style="--tape:#34437f"><span>Tanglish</span></button><button class="tape" data-tape="hinglish" style="--tape:#c8452f"><span>Hinglish</span></button><button class="tape" data-tape="manglish" style="--tape:#17805a"><span>Manglish</span></button><button class="tape" data-tape="tenglish" style="--tape:#8a2f86"><span>Tenglish</span></button><button class="tape" data-tape="kanglish" style="--tape:#a8672f"><span>Kanglish</span></button><button class="tape" data-tape="benglish" style="--tape:#1f6f6b"><span>Benglish</span></button></div>
+  <p class="lead">Turn the dial to hear one line in six mixes.</p>
+  <p class="said" id="said" aria-live="polite">I’ll call you this weekend, okay?</p>
+  <div class="radio">
+    <canvas class="speaker" aria-hidden="true"></canvas>
+    <div class="glass">
+      <ol aria-hidden="true"><li>Tanglish</li><li>Hinglish</li><li>Manglish</li><li>Tenglish</li><li>Kanglish</li><li>Benglish</li></ol>
+      <i class="needle"></i>
+      <input type="range" id="tune" min="-.5" max="5.5" step=".01" value="-.36" aria-label="Language mix" aria-valuetext="Not tuned yet">
+    </div>
+    <div class="knob" aria-hidden="true"></div>
   </div>
 </div></section>
 
 <section class="app"><div class="wrap">
   <h2>In the real app, she learns from you</h2>
   <div class="screens">
-    <figure><figcaption>Home tells you who hasn’t heard from you in a while.</figcaption><img src="art/home.webp" width="560" height="1120" alt="Home screen with a red rotary phone. It says Amma hasn’t heard from you in 12 days."></figure>
-    <figure><figcaption>Record your own voice for each mix you speak.</figcaption><img src="art/voice.webp" width="560" height="1120" alt="My voice screen, with recordings of everyday Tanglish."></figure>
-    <figure><figcaption>Tap the words you’d pause after, and she pauses there too.</figcaption><img src="art/pauses.webp" width="560" height="1120" alt="Listening test asking where you would pause in a Tamil sentence."></figure>
+    <figure><figcaption>Who hasn’t heard from you</figcaption><img src="art/home.webp" width="560" height="1120" alt="Home screen with a red rotary phone. It says Amma hasn’t heard from you in 12 days."></figure>
+    <figure><figcaption>Your voice, in every mix</figcaption><img src="art/voice.webp" width="560" height="1120" alt="My voice screen, with recordings of everyday Tanglish."></figure>
+    <figure><figcaption>Where you’d pause</figcaption><img src="art/pauses.webp" width="560" height="1120" alt="Listening test asking where you would pause in a Tamil sentence."></figure>
   </div>
 </div></section>
 
@@ -156,8 +157,8 @@
   <h2>Tell them about Maya first</h2>
   <div>
     <p>Maya doesn’t announce herself, and the calls she joins are recorded so you can go through them later. Ask the person you’re calling before you use her with them.</p>
-    <p>The call on this page is acted. We wrote the lines, and the voices are Sarvam’s stock voices. It rings no one, and what you tap isn’t sent anywhere.</p>
-    <div class="calls"><a class="button" href="https://maya.sainivedh26.workers.dev/">Get the Android app<small>by invitation</small></a><a class="button" href="https://github.com/SaiNivedh26/sarvam-maya">Read the code<small>on GitHub</small></a></div>
+    <p>The call on this page is acted. We wrote the lines, and the voices are Sarvam’s stock voices. It rings no one, and what you tap isn’t sent anywhere. The Android app is by invitation for now.</p>
+    <div class="calls"><a class="button" href="https://maya.sainivedh26.workers.dev/">Get the Android app</a><a class="button" href="https://github.com/SaiNivedh26/sarvam-maya">Read the code</a></div>
   </div>
 </div></section>
 </main>
